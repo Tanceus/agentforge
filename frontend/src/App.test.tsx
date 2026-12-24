@@ -1,0 +1,83 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { setTokens } from "./api/client";
+import { App } from "./App";
+import { AuthProvider } from "./auth/AuthContext";
+
+const user = { id: "u1", email: "ada@example.com", full_name: "Ada", role: "user", is_active: true, created_at: "" };
+const agent = {
+  id: "a1",
+  owner_id: "u1",
+  name: "Support Triage",
+  description: "",
+  system_prompt: "Triage",
+  provider: null,
+  model: null,
+  tools: ["text_transform"],
+  status: "active",
+  max_retries: 2,
+  timeout_seconds: 60,
+  created_at: "",
+  updated_at: "",
+};
+
+function mockApi() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      let body: unknown = { items: [], total: 0, page: 1, page_size: 20 };
+      if (path.endsWith("/auth/login")) body = { access_token: "a", refresh_token: "r", expires_in: 60, user };
+      if (path.endsWith("/auth/me")) body = user;
+      if (path.endsWith("/agents/a1")) body = agent;
+      if (path.endsWith("/dashboard")) {
+        body = {
+          tasks_by_status: {},
+          agents_by_status: {},
+          recent_activity: [],
+          recent_tasks: [],
+          system: { api: "ok", database: "ok", redis: "ok", queue_depth: 0, active_workers: 1, llm_provider: "mock" },
+        };
+      }
+      return new Response(JSON.stringify(body));
+    }),
+  );
+}
+
+function open(path: string) {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </MemoryRouter>,
+  );
+}
+
+describe("routing", () => {
+  beforeEach(mockApi);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("sends signed-out visitors to the login page", async () => {
+    open("/agents/a1");
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+    expect(screen.queryByText("Support Triage")).not.toBeInTheDocument();
+  });
+
+  it("opens a detail page directly when a session exists, as after a page refresh", async () => {
+    setTokens("a", "r");
+    open("/agents/a1");
+    expect(await screen.findByRole("heading", { name: "Support Triage" })).toBeInTheDocument();
+  });
+
+  it("goes to the dashboard after login", async () => {
+    open("/login");
+    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: user.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "password123" } });
+    fireEvent.click(screen.getByRole("button", { name: /sign in|log in/i }));
+    expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  });
+});
