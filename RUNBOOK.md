@@ -17,9 +17,9 @@ docker compose logs postgres --tail 50
 docker compose logs redis --tail 50
 ```
 
-API and worker logs are JSON on stdout: `ts`, `level`, `logger`, `message`.
+API and worker logs are JSON on stdout: `ts`, `level`, `logger`, `message`. Uvicorn and Alembic startup messages are plain text.
 
-Prometheus scrapes `api:8000/metrics` and `worker:9100/metrics`. Grafana is at port 3000, folder **AgentForge**.
+Prometheus scrapes `api:8000/metrics` and `worker:9100/metrics`. Grafana is at port 3001, folder **AgentForge**.
 
 ## Task stuck in queued
 
@@ -51,7 +51,7 @@ Creating a task with the same owner and idempotency key returns the existing row
 
 - `401` on login: email or password does not match, or the user is inactive.
 - `401` on other routes: the access token is missing, expired, or is a refresh token.
-- Refresh tokens are one-time. If a refresh fails, sign in again.
+- Refresh tokens are one-time, and a password change revokes all of them. If a refresh fails, sign in again.
 - `429` includes `Retry-After: 60`. Task creation has a tighter limit than general API calls.
 
 ## Database or Redis is down
@@ -78,7 +78,7 @@ Do not point `DATABASE_URL` at a production database from a laptop unless that i
 
 ## SSE looks frozen
 
-The event stream polls PostgreSQL and Redis and closes after a terminal status or about 120 seconds. The execution page falls back to a direct `GET` if the stream ends. Confirm the response is not being buffered by a proxy. The Compose nginx config sets `proxy_buffering off` and `X-Accel-Buffering: no`.
+The event stream polls PostgreSQL and Redis and closes after a terminal status or about 120 seconds. The execution page reconnects until the task finishes. If the connection fails, it shows the error and loads the task once with a direct `GET`. Confirm the response is not being buffered by a proxy. The Compose nginx config sets `proxy_buffering off` and `X-Accel-Buffering: no`.
 
 ## Reset local data
 
