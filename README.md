@@ -254,7 +254,7 @@ ssh -L 3001:GRAFANA_ADDRESS:3000 you@your-server
 
 The Postgres and Grafana passwords take effect only when their volumes are first created. Editing `.env.production` later does not change them.
 
-**Check it** with demo mode on. This runs a task, tries the forbidden actions, and tests rate limits. With `--restart` it also restarts every container and confirms that the data survived:
+**Check it** with demo mode on. This runs a task, tries the forbidden actions, and tests rate limits. With `--restart` it also restarts every container and confirms that the data survived. `--reset` also triggers the scheduled reset, which deletes the demo account's data, and adds a second test user that cannot sign in. Use it only on a test server:
 
 ```bash
 python scripts/verify_prod.py --env-file .env.production --restart
@@ -301,10 +301,10 @@ Set `AGENTFORGE_BASE_URL` if the API is not on `http://localhost:8002`.
 
 Run on 24 December 2026 on Windows with Python 3.13 and Node.js 22:
 
-- Backend: 141 passed, split into four parallel pytest runs
-- Frontend: 19 passed, and the production build completed
+- Backend: 166 passed, split into four parallel pytest runs
+- Frontend: 25 passed, and the production build completed
 - `python scripts/verify_http.py` exited 0 against the Compose stack with PostgreSQL, Redis, and nginx. It checks a full task run, an idempotent replay, the event stream, user isolation, and a blocked metadata address
-- `python scripts/verify_prod.py --restart` passed all 21 checks against the production stack, started from empty volumes at `agentforge.localhost`
+- `python scripts/verify_prod.py --restart --reset` passed all 29 checks against the production stack, started from empty volumes at `agentforge.localhost`
 - `npm audit --omit=dev` reported no vulnerabilities
 
 CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build, and the Docker image builds. It also starts the production stack without a real domain and runs `scripts/verify_prod.py`.

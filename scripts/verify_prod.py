@@ -1,10 +1,12 @@
 """Check a running production stack from the outside. Exits non-zero if any check fails.
 
-Needs demo mode on. Uses one of the demo account's daily tasks and never deletes anything.
+Needs demo mode on. Uses some of the demo account's daily tasks. Deletes nothing, except with
+--reset, which makes the demo account's scheduled reset happen now.
 """
 
 import argparse
 import json
+import re
 import socket
 import ssl
 import subprocess
@@ -27,6 +29,52 @@ for index in range(count):
         json.dumps({"email": f"{sys.argv[3]}-{index}@example.com", "password": "wrong"}),
         {"content-type": "application/json", "x-forwarded-for": f"198.51.100.{index}"})
     response = connection.getresponse(); response.read(); print(response.status, end=" ")
+"""
+# Signs in as the demo does in a browser, then sends tasks until one is refused.
+SEND = """
+import http.client, json, ssl, sys
+connection = http.client.HTTPSConnection(sys.argv[1], context=ssl._create_unverified_context(), timeout=20)
+def call(method, path, body=None):
+    connection.request(method, "/api/v1" + path, body and json.dumps(body), headers)
+    response = connection.getresponse(); return response.status, json.loads(response.read())
+headers = {"content-type": "application/json", "x-forwarded-for": "198.51.100.1"}
+headers["authorization"] = "Bearer " + call("POST", "/auth/demo")[1]["access_token"]
+agent = call("GET", "/agents?q=Support+Triage")[1]["items"][0]["id"]
+sent = 0
+for index in range(int(sys.argv[2])):
+    status, answer = call("POST", f"/agents/{agent}/tasks", {"input": {"text": f"visitor {index}"}})
+    if status != 201:
+        print(sent, answer["error"]["code"]); break
+    sent += 1
+else:
+    print(sent, "none")
+"""
+# Runs inside the API container. Adds a second user with data, then prints a digest of every row they own.
+OTHER = """
+import hashlib, sys
+from sqlalchemy import select, update
+from datetime import timedelta
+from app.database import SessionLocal
+from app.models import Activity, Agent, StoredRecord, Task, TaskStep, User
+from app.services.demo import build_demo_agent
+from app.timeutils import utcnow
+db = SessionLocal()
+email = "verify-other@example.com"
+user = db.scalar(select(User).where(User.email == email))
+if user is None:
+    user = User(email=email, password_hash="cannot sign in", full_name="Other", role="user"); db.add(user); db.flush()
+    agent = build_demo_agent(user.id); db.add(agent); db.flush()
+    task = Task(agent_id=agent.id, owner_id=user.id, idempotency_key="k", title="Other", input={}, input_text="",
+                status="completed", max_retries=0); db.add(task); db.flush()
+    db.add(StoredRecord(owner_id=user.id, agent_id=agent.id, task_id=task.id, collection="other", data={"a": 1}))
+    db.add(Activity(owner_id=user.id, agent_id=agent.id, task_id=task.id, event_type="x", message="x", details={},
+                    created_at=utcnow() - timedelta(days=1)))
+    db.commit()
+if sys.argv[1] == "due":
+    db.execute(update(User).where(User.is_demo).values(demo_reset_at=utcnow() - timedelta(days=30))); db.commit()
+rows = [[str(getattr(row, c.key)) for c in model.__table__.columns]
+        for model in (Agent, Task, StoredRecord, Activity) for row in db.scalars(select(model).where(model.owner_id == user.id))]
+print(len(rows), hashlib.sha256(repr(sorted(rows)).encode()).hexdigest())
 """
 
 failures = 0
@@ -89,7 +137,7 @@ def docker(*args: str) -> str:
     return result.stdout
 
 
-def check_rate_limits(site: str) -> None:
+def check_visitors(site: str, daily_cap: int) -> None:
     image = docker("inspect", "-f", "{{.Config.Image}}", "agentforge-prod-api-1").strip()
     try:
         for name in VISITORS:
@@ -98,6 +146,14 @@ def check_rate_limits(site: str) -> None:
 
         def visit(name: str, count: int, label: str) -> list[str]:
             return docker("exec", name, "python", "-c", VISIT, site, str(count), label).split()
+
+        def send(name: str, count: int) -> list[str]:
+            return docker("exec", name, "python", "-c", SEND, site, str(count)).split()
+
+        used = send(VISITORS[0], daily_cap + 1)
+        check("one demo visitor is stopped at the daily cap", used == [str(daily_cap), "daily_limit"], " ".join(used))
+        other = send(VISITORS[1], 1)
+        check("another demo visitor can still send a task", other == ["1", "none"], " ".join(other))
 
         # Limits reset every clock minute, so try again if a round crosses into the next one.
         for attempt in range(3):
@@ -113,10 +169,42 @@ def check_rate_limits(site: str) -> None:
         subprocess.run(["docker", "rm", "-f", *VISITORS], capture_output=True)
 
 
+def check_reset(site: Site, compose: tuple[str, ...], token: str) -> None:
+    def items(path: str) -> list[dict]:
+        return site.call("GET", f"/api/v1/{path}", token=token)[1]["items"]
+
+    def other(action: str) -> str:
+        return docker(*compose, "exec", "-T", "api", "python", "-c", OTHER, action).strip()
+
+    before = other("add")
+    old = {row["id"] for path in ("agents", "tasks", "records") for row in items(path)}
+    agent = items("agents?q=Support+Triage")[0]["id"]
+    # Make the reset due while tasks are still running.
+    sent = [
+        site.call("POST", f"/api/v1/agents/{agent}/tasks", {"input": {"text": f"running {n}"}}, token)[0]
+        for n in range(8)
+    ]
+    other("due")
+    for _ in range(90):
+        tasks = items("tasks")
+        if len(tasks) == 1 and tasks[0]["status"] == "completed":
+            break
+        time.sleep(1)
+    agents, records = items("agents"), items("records")
+    found = f"{len(agents)} agent, {len(tasks)} task, {len(records)} record; {sent.count(201)} tasks were sent just before"
+    names = [row["name"] for row in agents] + [row["title"] for row in tasks]
+    restored = names == ["Support Triage", "Urgent billing login"] and len(records) == 1
+    check("reset restores the example agent and task", restored, found)
+    check("reset removes the old data", not old & {row["id"] for row in agents + tasks + records}, f"{len(old)} old rows")
+    after = other("add")
+    check("reset leaves another user's data unchanged", before == after, f"{after.split()[0]} rows compared")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env-file", default=".env.production")
     parser.add_argument("--restart", action="store_true", help="restart every container and check the data again")
+    parser.add_argument("--reset", action="store_true", help="also reset the demo account. Deletes its data")
     args = parser.parse_args()
     lines = Path(args.env_file).read_text(encoding="utf-8").splitlines()
     env = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
@@ -146,6 +234,19 @@ def main() -> None:
     token = session["access_token"]
     default_admin = {"email": "admin@example.com", "password": "AdminPass123!"}
     check("no default admin account", site.call("POST", "/api/v1/auth/login", default_admin)[0] == 401)
+
+    status, answer, _ = site.call("POST", "/api/v1/auth/demo")
+    check("Try the demo signs in without a password", status == 200 and answer["user"]["is_demo"], status)
+    page = site.call("GET", "/")[1]
+    files = re.findall(r'(?:src|href)="(/[^"]+[.](?:js|css))"', page)
+    config = site.call("GET", "/api/v1/config")[1]
+    public = page + json.dumps(config) + "".join(str(site.call("GET", name)[1]) for name in files)
+    check("the demo password is not in the dashboard", "Try the demo" in public and login["password"] not in public,
+          f"{len(files)} files, {len(public)} characters")  # fmt: skip
+    expected = {"demo": True}
+    for name, setting in (("registration", "REGISTRATION_ENABLED"), ("http_tool", "HTTP_TOOL_ENABLED")):
+        expected[name] = env.get(setting, "false").strip() == "true"
+    check("the dashboard is told what is off", config == expected, json.dumps(config))
 
     if env.get("REGISTRATION_ENABLED", "false").strip() != "true":
         new_user = {"email": "verify@example.com", "password": "password123", "full_name": "Verify"}
@@ -184,7 +285,7 @@ def main() -> None:
         status, answer, _ = site.call("POST", "/api/v1/agents", web_agent, token)
         check("http_request is off", status == 403, f"{status} {answer['error']['message']}")
 
-    check_rate_limits(address)
+    check_visitors(address, int(env.get("DEMO_DAILY_TASKS_PER_VISITOR", "").strip() or 15))
 
     if args.restart:
         docker(*compose, "restart")
@@ -196,6 +297,9 @@ def main() -> None:
         states = docker(*compose, "ps", "-a", "--format", "{{.Service}} {{.State}}").split("\n")
         running = [line for line in states if line.endswith(" running")]
         check("after restart: every service is running", len(running) == 8, f"{len(running)} of 8")
+
+    if args.reset:
+        check_reset(site, compose, token)
 
     print(f"{failures} failed")
     sys.exit(1 if failures else 0)
