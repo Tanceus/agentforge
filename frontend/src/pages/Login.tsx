@@ -2,9 +2,11 @@ import { FormEvent, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { useServerConfig } from "../lib/useServerConfig";
 
 export function Login() {
-  const { user, login } = useAuth();
+  const { user, login, tryDemo } = useAuth();
+  const config = useServerConfig();
   const navigate = useNavigate();
   const [email, setEmail] = useState("demo@example.com");
   const [password, setPassword] = useState("");
@@ -13,12 +15,16 @@ export function Login() {
 
   if (user) return <Navigate to="/" replace />;
 
-  async function onSubmit(event: FormEvent) {
+  function onSubmit(event: FormEvent) {
     event.preventDefault();
+    void signIn(() => login(email, password));
+  }
+
+  async function signIn(start: () => Promise<void>) {
     setPending(true);
     setError("");
     try {
-      await login(email, password);
+      await start();
       navigate("/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Login failed");
@@ -51,6 +57,14 @@ export function Login() {
         <button className="button" type="submit" disabled={pending}>
           {pending ? "Signing in…" : "Sign in"}
         </button>
+        {config?.demo ? (
+          <>
+            <button className="button secondary" type="button" disabled={pending} onClick={() => signIn(tryDemo)}>
+              Try the demo
+            </button>
+            <p className="fine">Other visitors share the demo account, so do not enter private data.</p>
+          </>
+        ) : null}
         <p className="fine">
           New here? <Link to="/register">Create an account</Link>
         </p>

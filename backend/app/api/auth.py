@@ -76,6 +76,20 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     return _issue_tokens(user)
 
 
+@router.post("/demo", response_model=TokenResponse)
+def demo_login(request: Request, db: Session = Depends(get_db)) -> TokenResponse:
+    """Sign in to the shared demo account. The browser never needs its password."""
+    settings = get_settings()
+    enforce_rate_limit(client_ip(request), "login-ip", settings.login_rate_limit_per_minute)
+    user = None
+    if settings.demo_login_enabled:
+        email = settings.demo_user_email.lower()
+        user = db.scalar(select(User).where(User.email == email, User.is_demo, User.is_active))
+    if user is None:
+        raise AppError("demo_off", "The demo is not available on this server", 403)
+    return _issue_tokens(user)
+
+
 @router.post("/refresh", response_model=TokenResponse)
 def refresh(payload: RefreshRequest, db: Session = Depends(get_db)) -> TokenResponse:
     decoded = decode_token(payload.refresh_token)

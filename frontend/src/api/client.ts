@@ -41,7 +41,7 @@ type RequestOptions = {
 };
 
 // A 401 from these routes means bad credentials, not an expired access token.
-const NO_REFRESH = new Set(["login", "register", "refresh", "logout"].map((name) => `/api/v1/auth/${name}`));
+const NO_REFRESH = new Set(["login", "demo", "register", "refresh", "logout"].map((name) => `/api/v1/auth/${name}`));
 
 let refreshInFlight: Promise<boolean> | null = null;
 

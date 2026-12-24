@@ -61,6 +61,11 @@ class Settings(BaseSettings):
         return value.strip().lower() if isinstance(value, str) else value
 
     @property
+    def demo_login_enabled(self) -> bool:
+        """DEMO_MODE does nothing outside production."""
+        return self.demo_mode and self.environment == "production"
+
+    @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 

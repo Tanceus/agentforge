@@ -21,12 +21,15 @@ const agent = {
   updated_at: "",
 };
 
-function mockApi(isDemo = false) {
+const serverConfig = { demo: false, registration: true, http_tool: true };
+
+function mockApi(isDemo = false, config: Partial<typeof serverConfig> = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string) => {
       let body: unknown = { items: [], total: 0, page: 1, page_size: 20 };
-      if (path.endsWith("/auth/login")) body = { access_token: "a", refresh_token: "r", expires_in: 60, user };
+      if (path.endsWith("/config")) body = { ...serverConfig, ...config };
+      if (path.endsWith("/auth/login") || path.endsWith("/auth/demo")) body = { access_token: "a", refresh_token: "r", expires_in: 60, user };
       if (path.endsWith("/auth/me")) body = { ...user, is_demo: isDemo };
       if (path.endsWith("/agents/a1")) body = agent;
       if (path.endsWith("/dashboard")) {
@@ -100,6 +103,22 @@ describe("routing", () => {
     open("/agents/new");
     expect(await screen.findByLabelText("Provider")).toHaveValue(isDemo ? "mock" : "");
     expect(screen.queryAllByRole("option", { name: "OpenAI-compatible" })).toHaveLength(count);
+  });
+
+  it("signs in to the demo with one click and sends no password", async () => {
+    mockApi(false, { demo: true });
+    open("/login");
+    fireEvent.click(await screen.findByRole("button", { name: "Try the demo" }));
+    expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
+    const call = vi.mocked(fetch).mock.calls.find(([path]) => path === "/api/v1/auth/demo");
+    expect(call?.[1]).toMatchObject({ method: "POST" });
+    expect(call?.[1]?.body).toBeUndefined();
+  });
+
+  it("does not offer the demo when the server has it off", async () => {
+    open("/login");
+    expect(await screen.findByRole("link", { name: "Create an account" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try the demo" })).not.toBeInTheDocument();
   });
 
   it("goes to the dashboard after login", async () => {

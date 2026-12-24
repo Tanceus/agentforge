@@ -235,6 +235,8 @@ To try it on your own computer, set `SITE_ADDRESS=agentforge.localhost`. The bro
 
 **Demo account:** `DEMO_MODE=true` creates one shared account, and no admin. It cannot change its password or profile, and its agents use only the mock provider. Setting `DEMO_MODE=false` and restarting the stack with the command above disables the account.
 
+With demo mode on, the login page shows a "Try the demo" button. The server signs the visitor in, so the browser never receives the password.
+
 The worker clears the demo account and restores its example agent and task every 6 hours. It waits for unfinished tasks first, and never touches other accounts. Change the interval with `DEMO_RESET_HOURS`, or set 0 to turn it off.
 
 **Registration** is closed unless you set `REGISTRATION_ENABLED=true`. New accounts do not have the demo restrictions.
