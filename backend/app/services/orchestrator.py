@@ -7,7 +7,7 @@ import uuid
 from datetime import timedelta
 
 from redis.exceptions import RedisError
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -112,10 +112,15 @@ def _find_existing(db: Session, owner_id: str, idempotency_key: str) -> Task | N
 
 def _queue_pending(db: Session, task: Task) -> None:
     enqueue_now(task.id)
-    task.status = "queued"
-    task.queued_at = utcnow()
-    task.scheduled_at = task.queued_at
-    task.updated_at = task.queued_at
+    now = utcnow()
+    # A worker can claim, or even finish, the task as soon as it is pushed.
+    # Only move it to queued if it is still pending, so that progress is kept.
+    db.execute(
+        update(Task)
+        .where(Task.id == task.id, Task.status == "pending")
+        .values(status="queued", queued_at=now, scheduled_at=now, updated_at=now)
+        .execution_options(synchronize_session=False)
+    )
     db.commit()
     db.refresh(task)
     publish_task(task)
@@ -374,8 +379,6 @@ def recover_expired_leases() -> int:
 
 
 def claim_task(db: Session, task_id: str) -> tuple[Task, str] | None:
-    from sqlalchemy import update
-
     task = db.get(Task, task_id)
     if task is None or task.status in TERMINAL_TASK_STATUSES:
         return None
