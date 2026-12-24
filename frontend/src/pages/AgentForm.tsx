@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { TOOL_OPTIONS, api, type Agent } from "../api/client";
+import { useAuth } from "../auth/AuthContext";
 import { ErrorState, LoadingState } from "../components/States";
 
 const DEFAULT_PROMPT =
@@ -8,6 +9,7 @@ const DEFAULT_PROMPT =
 
 export function AgentFormPage() {
   const { agentId } = useParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const editing = Boolean(agentId);
   const [name, setName] = useState("");
@@ -16,7 +18,7 @@ export function AgentFormPage() {
   const [tools, setTools] = useState<string[]>(["text_transform", "branch", "store_record"]);
   const [maxRetries, setMaxRetries] = useState(2);
   const [timeoutSeconds, setTimeoutSeconds] = useState(60);
-  const [provider, setProvider] = useState("");
+  const [provider, setProvider] = useState(user?.is_demo ? "mock" : "");
   const [model, setModel] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(editing);
@@ -132,9 +134,9 @@ export function AgentFormPage() {
           <label>
             Provider
             <select value={provider} onChange={(event) => setProvider(event.target.value)}>
-              <option value="">Use server default</option>
+              {user?.is_demo ? null : <option value="">Use server default</option>}
               <option value="mock">Mock</option>
-              <option value="openai">OpenAI-compatible</option>
+              {user?.is_demo ? null : <option value="openai">OpenAI-compatible</option>}
             </select>
           </label>
           <label>

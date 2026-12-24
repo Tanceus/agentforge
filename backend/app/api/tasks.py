@@ -27,7 +27,7 @@ IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9._:-]{8,200}$")
 def _limit(user: User, scope: str = "api") -> None:
     settings = get_settings()
     limit = settings.task_rate_limit_per_minute if scope == "tasks" else settings.rate_limit_per_minute
-    enforce_rate_limit(user.id, scope, limit)
+    enforce_rate_limit(user.rate_identity, scope, limit)
 
 
 def _detail(db: Session, task: Task) -> TaskDetail:

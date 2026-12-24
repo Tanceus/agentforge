@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     retry_base_seconds: float = 1.0
     retry_max_seconds: float = 60.0
     seed_demo: bool = True
+    demo_mode: bool = False
     demo_user_email: str = "demo@example.com"
     demo_user_password: str = "DemoPass123!"
     admin_user_email: str = "admin@example.com"
@@ -71,6 +72,10 @@ def validate_runtime_settings(settings: Settings) -> None:
             raise RuntimeError("JWT_SECRET must be a unique value of at least 32 characters in production")
         if (make_url(settings.database_url).password or "") in {"", "agentforge"}:
             raise RuntimeError("DATABASE_URL must contain a database password that is not the default in production")
+        if settings.demo_mode and (
+            len(settings.demo_user_password) < 12 or settings.demo_user_password == "DemoPass123!"
+        ):
+            raise RuntimeError("DEMO_USER_PASSWORD must be your own value of at least 12 characters when DEMO_MODE is on")
         if settings.seed_demo and settings.demo_user_password == "DemoPass123!":
             raise RuntimeError("Refusing to seed default demo passwords when ENVIRONMENT=production")
 

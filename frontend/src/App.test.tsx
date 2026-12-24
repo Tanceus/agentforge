@@ -1,10 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { setTokens } from "./api/client";
 import { App } from "./App";
 import { AuthProvider } from "./auth/AuthContext";
 
-const user = { id: "u1", email: "ada@example.com", full_name: "Ada", role: "user", is_active: true, created_at: "" };
+const user = { id: "u1", email: "ada@example.com", full_name: "Ada", role: "user", is_active: true, is_demo: false, created_at: "" };
 const agent = {
   id: "a1",
   owner_id: "u1",
@@ -21,13 +21,13 @@ const agent = {
   updated_at: "",
 };
 
-function mockApi() {
+function mockApi(isDemo = false) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (path: string) => {
       let body: unknown = { items: [], total: 0, page: 1, page_size: 20 };
       if (path.endsWith("/auth/login")) body = { access_token: "a", refresh_token: "r", expires_in: 60, user };
-      if (path.endsWith("/auth/me")) body = user;
+      if (path.endsWith("/auth/me")) body = { ...user, is_demo: isDemo };
       if (path.endsWith("/agents/a1")) body = agent;
       if (path.endsWith("/dashboard")) {
         body = {
@@ -54,7 +54,7 @@ function open(path: string) {
 }
 
 describe("routing", () => {
-  beforeEach(mockApi);
+  beforeEach(() => mockApi());
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
@@ -84,6 +84,22 @@ describe("routing", () => {
     vi.stubGlobal("fetch", working);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Support Triage" })).toBeInTheDocument();
+  });
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])("when is_demo is %s, shows %i account forms and OpenAI choices", async (isDemo, count) => {
+    mockApi(isDemo);
+    setTokens("a", "r");
+    open("/settings");
+    expect(await screen.findByRole("heading", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Save profile" })).toHaveLength(count);
+    expect(screen.queryAllByRole("button", { name: "Change password" })).toHaveLength(count);
+    cleanup();
+    open("/agents/new");
+    expect(await screen.findByLabelText("Provider")).toHaveValue(isDemo ? "mock" : "");
+    expect(screen.queryAllByRole("option", { name: "OpenAI-compatible" })).toHaveLength(count);
   });
 
   it("goes to the dashboard after login", async () => {

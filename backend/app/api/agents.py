@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.deps import get_current_user, get_owned_agent
+from app.deps import forbid_demo, get_current_user, get_owned_agent
 from app.errors import AppError
 from app.models import Agent, User
 from app.schemas.agent import AgentCreate, AgentOut, AgentUpdate
@@ -17,7 +17,15 @@ router = APIRouter(prefix="/agents", tags=["agents"])
 
 
 def _limit(user: User) -> None:
-    enforce_rate_limit(user.id, "api", get_settings().rate_limit_per_minute)
+    enforce_rate_limit(user.rate_identity, "api", get_settings().rate_limit_per_minute)
+
+
+def _provider_for(user: User, provider: str | None) -> str | None:
+    if not user.is_demo:
+        return provider
+    if provider not in (None, "mock"):
+        forbid_demo(user, "use a provider other than mock")
+    return "mock"
 
 
 @router.get("", response_model=Page[AgentOut])
@@ -53,7 +61,7 @@ def create_agent(payload: AgentCreate, user: User = Depends(get_current_user), d
         name=payload.name.strip(),
         description=payload.description.strip(),
         system_prompt=payload.system_prompt.strip(),
-        provider=payload.provider,
+        provider=_provider_for(user, payload.provider),
         model=payload.model,
         tools=payload.tools,
         status="draft",
@@ -83,6 +91,8 @@ def update_agent(
     _limit(user)
     agent = get_owned_agent(db, user, agent_id)
     changes = payload.model_dump(exclude_unset=True)
+    if "provider" in changes:
+        changes["provider"] = _provider_for(user, changes["provider"])
     for field, value in changes.items():
         if isinstance(value, str):
             value = value.strip()

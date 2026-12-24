@@ -109,6 +109,8 @@ def execute_agent(db: Session, task: Task, agent: Agent, token: str) -> dict[str
 
     settings = get_settings()
     provider_name = agent.provider or settings.llm_provider
+    if agent.owner.is_demo and provider_name != "mock":
+        raise PermanentError("The demo account can use only the mock provider")
     model = agent.model or settings.llm_model
     llm = get_llm(provider_name)
     enabled = [tool for tool in (agent.tools or []) if tool in ALLOWED_TOOLS]

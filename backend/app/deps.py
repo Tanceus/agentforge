@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,12 +9,14 @@ from app.database import get_db
 from app.errors import AppError, not_found
 from app.models import Agent, Task, User
 from app.security.jwt import decode_token
+from app.security.rate_limit import client_ip
 
 logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> User:
@@ -26,7 +28,14 @@ def get_current_user(
     user = db.get(User, payload["sub"])
     if user is None or not user.is_active:
         raise AppError("unauthorized", "Invalid or expired token", 401)
+    # Strangers share the demo account, so its limits count each visitor's address separately.
+    user.rate_identity = f"{user.id}:{client_ip(request)}" if user.is_demo else user.id
     return user
+
+
+def forbid_demo(user: User, action: str) -> None:
+    if user.is_demo:
+        raise AppError("demo_restricted", f"The demo account cannot {action}", 403)
 
 
 def require_admin(user: User = Depends(get_current_user)) -> User:
