@@ -249,8 +249,8 @@ Set `AGENTFORGE_BASE_URL` if the API is not on `http://localhost:8002`.
 
 Run on 24 December 2026 on Windows with Python 3.13 and Node.js 22:
 
-- Backend: 78 passed, split into three parallel pytest runs
-- Frontend: 14 passed, and the production build completed
+- Backend: 90 passed, split into three parallel pytest runs
+- Frontend: 17 passed, and the production build completed
 - `python scripts/verify_http.py` exited 0 against the Compose stack with PostgreSQL, Redis, and nginx. It checks a full task run, an idempotent replay, the event stream, user isolation, and a blocked metadata address
 - `npm audit --omit=dev` reported no vulnerabilities
 
@@ -260,7 +260,7 @@ CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build,
 
 - **Custom worker, not Celery:** the lease, retry, and recovery logic is visible and tested here, but this project has to maintain it.
 - **PostgreSQL and Redis:** a task survives losing its queue entry, because workers requeue saved tasks. The cost is two services, and signed-in API routes return 503 when Redis is down, because the rate limiter needs it.
-- **Retries start over:** a retried or recovered task runs again from its first step. This is simple, but tools can run more than once.
+- **Retries start over:** a retried or recovered task runs again from its first step. This is simple, but tools can run more than once. `store_record` recognises a repeated call by its content and its place among identical calls, and a unique index stops a second copy.
 - **Every lost lease uses an attempt:** a task that keeps crashing its worker cannot loop forever, but restarting a worker in the middle of a task also uses one.
 - **Mock model by default:** the demo is free and repeatable, but it does not show how a real model behaves.
 - **Tokens in `localStorage`:** this keeps the dashboard simple, but any cross-site scripting bug could read them. A production app should use a safer session design.
@@ -276,7 +276,7 @@ CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build,
 
 ## Limitations
 
-- **Duplicate records:** if a task fails after `store_record`, the retry stores a second record. This is a known bug.
+- **Repeated tool calls:** a retry can send the same `http_request` POST twice. `store_record` saves a second record if a real model words the data differently on the retry.
 - **DNS timing gap:** a public hostname could change its address between the SSRF check and the request.
 - **Local setup only:** Compose uses public default passwords, has no TLS, and runs Redis without a password. Postgres (5434) and Redis (6381) are published on localhost only, but the other ports are open to your network.
 - **Direct API access:** Compose trusts `X-Forwarded-For`, so a client that reaches port 8002 without nginx can fake its address. Do not expose that port to untrusted clients.
