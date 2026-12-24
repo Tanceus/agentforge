@@ -1,5 +1,7 @@
 from functools import lru_cache
+from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,7 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "AgentForge"
-    environment: str = "development"
+    environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     database_url: str = "postgresql+psycopg://agentforge:agentforge@localhost:5432/agentforge"
     redis_url: str = "redis://localhost:6379/0"
@@ -39,6 +41,12 @@ class Settings(BaseSettings):
     max_agent_steps: int = 8
     dashboard_cache_seconds: int = 5
     worker_heartbeat_seconds: int = 15
+
+    @field_validator("environment", mode="before")
+    @classmethod
+    def normalize_environment(cls, value: object) -> object:
+        """Accept "Production" but not "prod": a typo must not skip the production checks."""
+        return value.strip().lower() if isinstance(value, str) else value
 
     @property
     def cors_origin_list(self) -> list[str]:
