@@ -50,3 +50,21 @@ def test_api_and_worker_get_the_same_llm_controls():
         assert SERVICES["api"]["environment"][name] == SERVICES["worker"]["environment"][name], name
     assert SERVICES["api"]["environment"]["LLM_OPENAI_ENABLED"] == "${LLM_OPENAI_ENABLED:-false}"
     assert {"DAILY_TASKS_PER_USER", "DAILY_TASKS_TOTAL"} <= set(SERVICES["api"]["environment"])
+
+
+def test_every_service_restarts_and_rotates_its_logs():
+    for name, service in SERVICES.items():
+        assert service["restart"] == "unless-stopped", name
+        assert service["logging"] == {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}, name
+
+
+def test_every_stateful_service_has_a_volume():
+    for name, path in {
+        "caddy": "/data",
+        "postgres": "/var/lib/postgresql/data",
+        "redis": "/data",
+        "prometheus": "/prometheus",
+        "grafana": "/var/lib/grafana",
+    }.items():
+        mounts = dict(volume.split(":")[:2][::-1] for volume in SERVICES[name]["volumes"])
+        assert mounts[path] in COMPOSE["volumes"], name

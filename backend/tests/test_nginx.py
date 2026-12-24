@@ -39,3 +39,10 @@ def test_nginx_believes_forwarded_addresses_from_caddy_only():
     pool = compose["networks"]["edge"]["ipam"]["config"][0]
     assert ip_address(caddy) in ip_network(pool["subnet"])
     assert ip_address(caddy) not in ip_network(pool["ip_range"])
+
+
+def test_nginx_finds_the_api_again_after_it_restarts():
+    # nginx looks up a fixed name once, at startup. A variable makes it ask Docker's DNS again.
+    assert "resolver 127.0.0.11 valid=10s" in CONF
+    assert "set $api http://api:8000;" in CONF
+    assert set(re.findall(r"proxy_pass (.+?);", CONF)) == {"$api"}
