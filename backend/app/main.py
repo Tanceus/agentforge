@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
+from app.body_limit import BodySizeLimitMiddleware
 from app.config import get_settings
 from app.errors import AppError
 from app.logging_config import configure_logging
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
         ),
         lifespan=lifespan,
     )
+    app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -56,24 +58,6 @@ def create_app() -> FastAPI:
     async def guard_and_measure(request: Request, call_next):
         started = time.perf_counter()
         request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
-        length = request.headers.get("content-length")
-        if length:
-            try:
-                if int(length) > get_settings().max_request_bytes:
-                    response = JSONResponse(
-                        status_code=413,
-                        content={
-                            "error": {
-                                "code": "payload_too_large",
-                                "message": "Request body is too large",
-                                "details": None,
-                            }
-                        },
-                    )
-                    response.headers["X-Request-ID"] = request_id
-                    return response
-            except ValueError:
-                pass
         try:
             response = await call_next(request)
         except Exception:
