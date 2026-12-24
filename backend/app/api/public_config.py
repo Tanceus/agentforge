@@ -10,8 +10,15 @@ class PublicConfig(BaseModel):
     """What the dashboard may offer. Anyone can read this, so never add a secret."""
 
     demo: bool
+    registration: bool
+    http_tool: bool
 
 
 @router.get("/config", response_model=PublicConfig)
 def public_config() -> PublicConfig:
-    return PublicConfig(demo=get_settings().demo_login_enabled)
+    settings = get_settings()
+    return PublicConfig(
+        demo=settings.demo_login_enabled,
+        registration=settings.registration_enabled,
+        http_tool=settings.http_tool_enabled,
+    )

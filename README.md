@@ -239,6 +239,8 @@ With demo mode on, the login page shows a "Try the demo" button. The server sign
 
 The worker clears the demo account and restores its example agent and task every 6 hours. It waits for unfinished tasks first, and never touches other accounts. Change the interval with `DEMO_RESET_HOURS`, or set 0 to turn it off.
 
+The dashboard hides the options below while they are off.
+
 **Registration** is closed unless you set `REGISTRATION_ENABLED=true`. New accounts do not have the demo restrictions.
 
 **`http_request`** is off unless you set `HTTP_TOOL_ENABLED=true`. When it is on, any account can send requests to public sites from your server.

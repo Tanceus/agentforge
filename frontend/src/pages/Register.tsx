@@ -2,10 +2,12 @@ import { FormEvent, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { useServerConfig } from "../lib/useServerConfig";
 
 export function Register() {
   const { user, register } = useAuth();
   const navigate = useNavigate();
+  const config = useServerConfig();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -13,6 +15,18 @@ export function Register() {
   const [pending, setPending] = useState(false);
 
   if (user) return <Navigate to="/" replace />;
+  if (config?.registration === false) {
+    return (
+      <div className="auth-screen">
+        <div className="auth-card">
+          <p className="eyebrow">AgentForge</p>
+          <h1>Create an account</h1>
+          <p className="lede">Registration is closed on this server.</p>
+          <Link to="/login">Back to sign in</Link>
+        </div>
+      </div>
+    );
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();

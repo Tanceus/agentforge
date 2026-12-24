@@ -50,3 +50,12 @@ def test_http_tool_can_be_turned_off(client, monkeypatch):
     task = client.get(f"/api/v1/tasks/{sent['id']}", headers=headers).json()
     assert task["status"] == "failed"
     assert "not allowed" in task["error"]
+
+
+def test_dashboard_can_read_what_is_turned_off(client, monkeypatch):
+    path = "/api/v1/config"
+    assert client.get(path).json() == {"demo": False, "registration": True, "http_tool": True}
+    monkeypatch.setattr(get_settings(), "registration_enabled", False)
+    assert client.get(path).json() == {"demo": False, "registration": False, "http_tool": True}
+    monkeypatch.setattr(get_settings(), "http_tool_enabled", False)
+    assert client.get(path).json() == {"demo": False, "registration": False, "http_tool": False}

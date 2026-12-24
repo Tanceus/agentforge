@@ -65,9 +65,11 @@ export function Login() {
             <p className="fine">Other visitors share the demo account, so do not enter private data.</p>
           </>
         ) : null}
-        <p className="fine">
-          New here? <Link to="/register">Create an account</Link>
-        </p>
+        {config?.registration ? (
+          <p className="fine">
+            New here? <Link to="/register">Create an account</Link>
+          </p>
+        ) : null}
       </form>
     </div>
   );

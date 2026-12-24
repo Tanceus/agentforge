@@ -3,10 +3,12 @@ import { api } from "../api/client";
 
 export type ServerConfig = {
   demo: boolean;
+  registration: boolean;
+  http_tool: boolean;
 };
 
 // Used when the server does not answer. The server still refuses anything it has turned off.
-const FALLBACK: ServerConfig = { demo: false };
+const FALLBACK: ServerConfig = { demo: false, registration: true, http_tool: true };
 
 /** What this server offers, or null while loading. */
 export function useServerConfig(): ServerConfig | null {

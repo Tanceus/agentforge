@@ -121,6 +121,48 @@ describe("routing", () => {
     expect(screen.queryByRole("button", { name: "Try the demo" })).not.toBeInTheDocument();
   });
 
+  it("hides sign-up when registration is closed", async () => {
+    mockApi(false, { demo: true, registration: false });
+    open("/login");
+    expect(await screen.findByRole("button", { name: "Try the demo" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Create an account" })).not.toBeInTheDocument();
+    cleanup();
+    open("/register");
+    expect(await screen.findByText("Registration is closed on this server.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create account" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [true, ["http_request", "branch"]],
+    [false, ["branch"]],
+  ])("when the HTTP tool is %s, saving an agent that has it sends %j", async (httpTool, saved) => {
+    mockApi(false, { http_tool: httpTool });
+    const answer = fetch;
+    const withHttp = { ...agent, tools: ["http_request", "branch"] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) =>
+        path.endsWith("/agents/a1") ? new Response(JSON.stringify(withHttp)) : answer(path),
+      ),
+    );
+    setTokens("a", "r");
+    open("/agents/a1/edit");
+    if (httpTool) expect(await screen.findByRole("checkbox", { name: /HTTP request/ })).toBeChecked();
+    else expect(await screen.findByText(/HTTP request is turned off on this server/)).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox", { name: /HTTP request/ })).toHaveLength(httpTool ? 1 : 0);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("heading", { name: "Support Triage" })).toBeInTheDocument();
+    const patch = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH");
+    expect(JSON.parse(String(patch?.[1]?.body)).tools).toEqual(saved);
+  });
+
+  it("keeps every option when the server's settings cannot be read", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+    open("/login");
+    expect(await screen.findByRole("link", { name: "Create an account" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try the demo" })).not.toBeInTheDocument();
+  });
+
   it("goes to the dashboard after login", async () => {
     open("/login");
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: user.email } });

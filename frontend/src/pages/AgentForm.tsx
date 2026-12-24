@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { TOOL_OPTIONS, api, type Agent } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorState, LoadingState } from "../components/States";
+import { useServerConfig } from "../lib/useServerConfig";
 
 const DEFAULT_PROMPT =
   "Triage the customer message. Classify urgency, branch priority versus standard, and store the record.";
@@ -11,6 +12,7 @@ export function AgentFormPage() {
   const { agentId } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const config = useServerConfig();
   const editing = Boolean(agentId);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -41,6 +43,10 @@ export function AgentFormPage() {
       .finally(() => setLoading(false));
   }, [agentId]);
 
+  // An agent saved earlier may still have a tool that is now off. The server would refuse to save it.
+  const httpOff = config?.http_tool === false;
+  const allowedTools = httpOff ? tools.filter((tool) => tool !== "http_request") : tools;
+
   function toggleTool(tool: string) {
     setTools((current) => (current.includes(tool) ? current.filter((item) => item !== tool) : [...current, tool]));
   }
@@ -53,7 +59,7 @@ export function AgentFormPage() {
       name,
       description,
       system_prompt: systemPrompt,
-      tools,
+      tools: allowedTools,
       max_retries: maxRetries,
       timeout_seconds: timeoutSeconds,
       provider: provider || null,
@@ -71,7 +77,7 @@ export function AgentFormPage() {
     }
   }
 
-  if (loading) return <LoadingState label="Loading agent" />;
+  if (loading || !config) return <LoadingState label="Loading agent" />;
   if (error && editing && !name) return <ErrorState message={error} />;
 
   return (
@@ -98,7 +104,7 @@ export function AgentFormPage() {
         </label>
         <fieldset>
           <legend>Tools</legend>
-          {TOOL_OPTIONS.map((tool) => (
+          {TOOL_OPTIONS.filter((tool) => !(httpOff && tool.id === "http_request")).map((tool) => (
             <label key={tool.id} className="check">
               <input type="checkbox" checked={tools.includes(tool.id)} onChange={() => toggleTool(tool.id)} />
               <span>
@@ -107,6 +113,9 @@ export function AgentFormPage() {
               </span>
             </label>
           ))}
+          {allowedTools.length < tools.length ? (
+            <p className="fine">HTTP request is turned off on this server. Saving removes it from this agent.</p>
+          ) : null}
         </fieldset>
         <div className="inline-fields">
           <label>
@@ -145,7 +154,7 @@ export function AgentFormPage() {
           </label>
         </div>
         {error ? <p className="form-error">{error}</p> : null}
-        <button className="button" type="submit" disabled={pending || tools.length === 0}>
+        <button className="button" type="submit" disabled={pending || allowedTools.length === 0}>
           {pending ? "Saving…" : editing ? "Save changes" : "Create agent"}
         </button>
       </form>
