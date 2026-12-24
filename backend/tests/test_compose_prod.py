@@ -68,3 +68,13 @@ def test_every_stateful_service_has_a_volume():
     }.items():
         mounts = dict(volume.split(":")[:2][::-1] for volume in SERVICES[name]["volumes"])
         assert mounts[path] in COMPOSE["volumes"], name
+
+
+def test_example_file_covers_every_setting_and_holds_no_secrets():
+    example = (ROOT / ".env.production.example").read_text(encoding="utf-8")
+    values = dict(re.findall(r"^([A-Z_]+)=(.*)$", example, re.MULTILINE))
+    assert set(re.findall(r"\$\{([A-Z_]+)", TEXT)) - {"LOG_LEVEL"} == set(values)
+    secrets = ("JWT_SECRET", "POSTGRES_PASSWORD", "GRAFANA_ADMIN_PASSWORD", "DEMO_USER_PASSWORD", "LLM_API_KEY")
+    assert {name: values[name] for name in secrets} == dict.fromkeys(secrets, "")
+    # Anything that opens the server up or costs money starts switched off.
+    assert (values["DEMO_MODE"], values["LLM_OPENAI_ENABLED"], values["LLM_PROVIDER"]) == ("false", "false", "mock")

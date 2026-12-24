@@ -54,6 +54,14 @@ Creating a task with the same owner and idempotency key returns the existing row
 - Refresh tokens are one-time, and a password change revokes all of them. If a refresh fails, sign in again.
 - `429` includes `Retry-After: 60`. Task creation has a tighter limit than general API calls.
 
+## Production stack
+
+Add `--env-file .env.production -f docker-compose.prod.yml` to the `docker compose` commands here. Grafana and the databases have no published ports. See [Deploy](README.md#deploy).
+
+- `403 llm_not_allowed`: the `openai` provider is off, or the model is not in `LLM_ALLOWED_MODELS`.
+- `403 demo_restricted`: the shared demo account tried something it may not do.
+- `429 daily_limit`: a daily task cap is used up. It resets at midnight UTC.
+
 ## Database or Redis is down
 
 - Readiness goes `503`.
