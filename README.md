@@ -237,7 +237,7 @@ Repeating that key returns the same task and sets `Idempotency-Replayed: true`.
 Run on 24 December 2026 on Windows with Python 3.13 and Node.js 22:
 
 - Backend: every file in `backend/tests` — 78 passed. The files were split into three parallel pytest runs.
-- Frontend: `npm test` — 11 passed. `npm run build` completed `tsc --noEmit` and the Vite production build.
+- Frontend: `npm test` — 14 passed. `npm run build` completed `tsc --noEmit` and the Vite production build.
 - `docker compose config --quiet` exited 0.
 - `docker compose up --build -d` built the images and started the full stack with PostgreSQL, Redis, and nginx. `python scripts/verify_http.py` exited 0.
 - Against that stack, by hand: a task with an expired lease was recovered and completed, one with no retries left was dead-lettered, a 3 MB chunked body got 413, and logins through nginx with forged `X-Forwarded-For` values were still rate limited.
@@ -253,7 +253,7 @@ There is no screenshot in the repository. Use the dashboard after Compose is up.
 - The worker does not run shell commands or generated code. Tool arguments are schema-checked.
 - Request bodies are limited to 1 MB, including chunked bodies. The HTTP tool stops reading a response at 200 KB. Login, registration, general API use, and task creation are rate limited.
 - Compose sets `TRUST_PROXY=true` so nginx can pass the client IP. Do not expose the API port (8002) to untrusted clients with that flag on, because a client that skips nginx can spoof `X-Forwarded-For`.
-- On 24 December 2026, `npm audit --omit=dev` reported two vulnerable packages, one high (`react-router`) and one moderate (`react-router-dom`). The fix is a major upgrade to React Router 7, which this app has not adopted. Five more findings, two of them critical, are in development dependencies and need major upgrades of Vitest and jsdom.
+- On 24 December 2026, `npm audit --omit=dev` reported no vulnerabilities. Five findings remain in development dependencies, two of them critical. They need major upgrades of Vitest and jsdom.
 - No license file is included yet. See the note below.
 
 Operational failures are described in [RUNBOOK.md](RUNBOOK.md). [PROJECT_STATUS.md](PROJECT_STATUS.md) records implementation scope and verification notes.
@@ -263,7 +263,7 @@ Operational failures are described in [RUNBOOK.md](RUNBOOK.md). [PROJECT_STATUS.
 - One worker process type, not Celery and not a multi-region scheduler
 - Mock decisions are deterministic rules, not a general model
 - SSE closes after a terminal status or about 120 seconds. The dashboard reconnects until the task finishes
-- Frontend automated tests cover formatting, the status badge, session refresh, and live task updates with a mocked API, not full browser flows
+- Frontend automated tests cover formatting, the status badge, routing, session refresh, and live task updates with a mocked API, not full browser flows
 - Compose publishes Postgres (5434) and Redis (6381) on localhost only, for debugging. Redis has no password
 - A task that is retried or recovered starts again from the first step, so its tools can run more than once
 
