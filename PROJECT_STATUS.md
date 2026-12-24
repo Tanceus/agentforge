@@ -26,7 +26,7 @@ The same day: backend pytest reported 45 passed, frontend vitest reported 5 pass
 
 ## December audit
 
-On 24 December 2026 the code was audited again and the bugs found were fixed, each with a test that failed first. The fixes cover task races, timeout handling, environment checks, rate limiting, token revocation, SSRF ranges, size limits, API status codes, and dashboard session and live updates. Backend tests: 78 passed. Frontend tests: 11 passed. The Docker stack was not running, so the live checks below have not been repeated since these fixes.
+On 24 December 2026 the code was audited again and the bugs found were fixed, each with a test that failed first. The fixes cover task races, timeout handling, environment checks, rate limiting, token revocation, SSRF ranges, size limits, API status codes, and dashboard session and live updates. Backend tests: 78 passed. Frontend tests: 11 passed. The images were rebuilt and `scripts/verify_http.py` exited 0 against the full Compose stack.
 
 ## Verification on 14 October 2026
 

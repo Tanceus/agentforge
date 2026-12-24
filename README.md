@@ -239,8 +239,8 @@ Run on 24 December 2026 on Windows with Python 3.13 and Node.js 22:
 - Backend: every file in `backend/tests` — 78 passed. The files were split into three parallel pytest runs.
 - Frontend: `npm test` — 11 passed. `npm run build` completed `tsc --noEmit` and the Vite production build.
 - `docker compose config --quiet` exited 0.
-
-The Docker images, the live stack, and `scripts/verify_http.py` were last checked on 14 October 2026, before the December fixes. They have not been re-run since. Backend tests use SQLite and fakeredis, so the fixes have not been tested against PostgreSQL.
+- `docker compose up --build -d` built the images and started the full stack with PostgreSQL, Redis, and nginx. `python scripts/verify_http.py` exited 0.
+- Against that stack, by hand: a task with an expired lease was recovered and completed, one with no retries left was dead-lettered, a 3 MB chunked body got 413, and logins through nginx with forged `X-Forwarded-For` values were still rate limited.
 
 There is no screenshot in the repository. Use the dashboard after Compose is up.
 
