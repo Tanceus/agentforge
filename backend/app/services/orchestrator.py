@@ -4,7 +4,8 @@ import json
 import logging
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any
 
 from redis.exceptions import RedisError
 from sqlalchemy import or_, select, update
@@ -336,6 +337,20 @@ def reconcile_queued_tasks() -> int:
         db_session.close()
 
 
+def _release_expired(db: Session, task: Task, now: datetime, **values: Any) -> bool:
+    """Take a task from its worker, unless the worker finished or renewed the lease first."""
+    result = db.execute(
+        update(Task)
+        .where(Task.id == task.id, Task.status == "running")
+        .where(or_(Task.lease_expires_at.is_(None), Task.lease_expires_at < now))
+        .values(worker_id=None, lease_expires_at=None, updated_at=now, **values)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    db.refresh(task)
+    return result.rowcount == 1
+
+
 def recover_expired_leases() -> int:
     from app.database import SessionLocal
 
@@ -349,15 +364,16 @@ def recover_expired_leases() -> int:
             if lease and lease > now:
                 continue
             if task.cancel_requested:
-                mark_cancelled(db, task, "Cancelled while the worker lease was expired")
+                reason = "Cancelled while the worker lease was expired"
+                if _release_expired(db, task, now, status="cancelled", error=reason, finished_at=now):
+                    publish_task(task)
+                    record_activity(
+                        db, task.owner_id, "task.cancelled", reason, agent_id=task.agent_id, task_id=task.id
+                    )
                 continue
-            task.status = "queued"
-            task.worker_id = None
-            task.lease_expires_at = None
-            task.error = "Recovered after the worker lease expired"
-            task.updated_at = now
-            task.scheduled_at = now
-            db.commit()
+            reason = "Recovered after the worker lease expired"
+            if not _release_expired(db, task, now, status="queued", error=reason, scheduled_at=now):
+                continue
             try:
                 enqueue_now(task.id)
             except RedisError:
