@@ -18,6 +18,7 @@ import pytest
 import fakeredis
 from fastapi.testclient import TestClient
 
+import app.models  # noqa: F401  (registers tables on Base.metadata before create_all)
 from app.config import get_settings
 from app.database import Base, SessionLocal, get_engine, reset_db_state
 from app.redis_client import reset_redis, set_redis
