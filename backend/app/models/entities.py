@@ -123,12 +123,17 @@ class Activity(Base):
 
 class StoredRecord(Base):
     __tablename__ = "stored_records"
-    __table_args__ = (Index("ix_records_owner_collection", "owner_id", "collection"),)
+    __table_args__ = (
+        Index("ix_records_owner_collection", "owner_id", "collection"),
+        Index("uq_records_task_call", "task_id", "call_key", unique=True),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     agent_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     task_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Identifies the store_record call within its task. Null for records saved before this column existed.
+    call_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
     collection: Mapped[str] = mapped_column(String(64), nullable=False)
     data: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
