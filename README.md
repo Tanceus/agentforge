@@ -20,7 +20,7 @@ It is a portfolio project for backend, API, and GenAI-platform interviews. It is
 - Tools limited to `http_request`, `text_transform`, `branch`, and `store_record`
 - Idempotency keys so a repeated create returns the original task
 - Exponential backoff, then a dead-letter row when retries are exhausted
-- Recovery of tasks whose worker lease expired
+- Recovery of tasks whose worker lease expired. Each recovery uses one attempt, so a task that keeps crashing or stalling is dead-lettered
 - Per-user dashboards, activity, stored records, and unresolved dead letters
 - Admin aggregate counts that do not include another tenant's content
 - `/health`, `/ready`, and `/metrics`
@@ -84,18 +84,18 @@ From the repository root:
 docker compose up --build
 ```
 
-Compose supplies local defaults, including a development-only JWT secret. Copy `.env.example` to `.env` only when you want to override those defaults. Compose reads `.env` for variable substitution. Do not put a real API key in a file you commit. `.env` is gitignored. `.env.example` contains placeholders and public demo values only.
+Compose supplies local defaults, including a development-only JWT secret. Copy `.env.example` to `.env` only when you want to override those defaults. Compose reads `.env` for variable substitution. `DATABASE_URL`, `REDIS_URL`, and `TRUST_PROXY` are fixed by Compose and cannot be overridden there. Do not put a real API key in a file you commit. `.env` is gitignored. `.env.example` contains placeholders and public demo values only.
 
 The API container runs `alembic upgrade head` and, unless `SEED_DEMO=false`, seeds the demo accounts. There is no separate manual migration step for Compose.
 
 | Surface | URL |
 | --- | --- |
 | Dashboard | http://localhost:8080 |
-| API docs | http://localhost:8000/docs |
-| Health | http://localhost:8000/health |
-| Readiness | http://localhost:8000/ready |
-| Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 |
+| API docs | http://localhost:8002/docs |
+| Health | http://localhost:8002/health |
+| Readiness | http://localhost:8002/ready |
+| Prometheus | http://localhost:9091 |
+| Grafana | http://localhost:3001 |
 
 Grafana's local login is `admin` / `admin` unless `GRAFANA_ADMIN_PASSWORD` is set. The provisioned dashboard is in the AgentForge folder.
 
@@ -143,7 +143,7 @@ npm run build
 npm run dev
 ```
 
-`npm run dev` serves Vite on port 5173 and proxies `/api`, `/health`, `/ready`, and `/docs` to `http://localhost:8000`. Point `DATABASE_URL` and `REDIS_URL` at reachable services before starting the API outside Compose. The example URL uses the Compose hostname `postgres`, which resolves only on the Compose network.
+`npm run dev` serves Vite on port 5173 and proxies `/api`, `/health`, `/ready`, and `/docs` to the Compose API at `http://localhost:8002`. To run the API outside Compose, start it on that port and first point `DATABASE_URL` and `REDIS_URL` at reachable services. The example URL uses the Compose hostname `postgres`, which resolves only on the Compose network.
 
 To exercise a running API:
 
@@ -151,17 +151,17 @@ To exercise a running API:
 python scripts/verify_http.py
 ```
 
-Set `AGENTFORGE_BASE_URL` if the API is not on `http://localhost:8000`.
+Set `AGENTFORGE_BASE_URL` if the API is not on `http://localhost:8002`.
 
 ## Environment variables
 
 | Variable | Purpose |
 | --- | --- |
-| `ENVIRONMENT` | `development`, `test`, or `production`. Production rejects a weak `JWT_SECRET` and the default demo password. |
-| `LOG_LEVEL` | Python log level. Logs are JSON on stdout. |
+| `ENVIRONMENT` | `development`, `test`, or `production`. Any other value stops startup. Production rejects a weak `JWT_SECRET` and the default demo password. |
+| `LOG_LEVEL` | Python log level. Application logs are JSON on stdout. Uvicorn and Alembic write their own startup messages as plain text. |
 | `DATABASE_URL` | SQLAlchemy URL. Compose uses PostgreSQL. |
 | `REDIS_URL` | Queue, cache, rate limits, and refresh tokens. |
-| `JWT_SECRET` | HMAC secret. Use at least 32 unique characters in production. |
+| `JWT_SECRET` | HMAC secret. Production requires at least 32 characters. Only the length and known defaults are checked, so generate it randomly. |
 | `JWT_ALGORITHM` | Default `HS256`. |
 | `ACCESS_TOKEN_MINUTES` | Access-token lifetime. Default 30. |
 | `REFRESH_TOKEN_DAYS` | Refresh-token lifetime. Default 7. |
@@ -179,7 +179,7 @@ Set `AGENTFORGE_BASE_URL` if the API is not on `http://localhost:8000`.
 | `SEED_DEMO` | Seed the demo users, agent, and one completed task. |
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | Demo operator. |
 | `ADMIN_USER_EMAIL` / `ADMIN_USER_PASSWORD` | Demo admin. |
-| `TRUST_PROXY` | Trust `X-Forwarded-For`. Compose sets this on the API because nginx is the proxy. |
+| `TRUST_PROXY` | Use the last `X-Forwarded-For` entry, which the proxy adds, as the client IP. Compose sets this on the API because nginx is the proxy. |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Postgres image settings. |
 | `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` | Grafana local admin. |
 
@@ -217,13 +217,13 @@ Task statuses are `pending`, `queued`, `running`, `completed`, `failed`, and `ca
 Example, after copying the access token from login:
 
 ```bash
-curl -s http://localhost:8000/api/v1/auth/login \
+curl -s http://localhost:8002/api/v1/auth/login \
   -H "content-type: application/json" \
   -d "{\"email\":\"demo@example.com\",\"password\":\"DemoPass123!\"}"
 ```
 
 ```bash
-curl -s http://localhost:8000/api/v1/agents/$AGENT_ID/tasks \
+curl -s http://localhost:8002/api/v1/agents/$AGENT_ID/tasks \
   -H "authorization: Bearer $TOKEN" \
   -H "content-type: application/json" \
   -H "Idempotency-Key: demo-run-001" \
@@ -234,25 +234,26 @@ Repeating that key returns the same task and sets `Idempotency-Replayed: true`.
 
 ## Tests recorded for this tree
 
-Run on 14 October 2026 from the commands above:
+Run on 24 December 2026 on Windows with Python 3.13 and Node.js 22:
 
-- Backend: `.\.venv\Scripts\python -m pytest -q` — 45 passed.
-- Frontend: `npm test` — 5 passed. `npm run build` completed `tsc --noEmit` and the Vite production build.
-- `docker compose config --quiet` exited 0. `docker compose up -d` started the existing images, and the API readiness check became healthy.
-- `python scripts/verify_http.py` exited 0. It registered a user, created and started an agent, completed the urgent billing task through the mock provider, confirmed an idempotent replay and the SSE snapshot, saw a second user get 404, and saw a request to `169.254.169.254` finish failed and dead-lettered. The demo login and dashboard check also passed.
+- Backend: every file in `backend/tests` — 78 passed. The files were split into three parallel pytest runs.
+- Frontend: `npm test` — 11 passed. `npm run build` completed `tsc --noEmit` and the Vite production build.
+- `docker compose config --quiet` exited 0.
+- `docker compose up --build -d` built the images and started the full stack with PostgreSQL, Redis, and nginx. `python scripts/verify_http.py` exited 0.
+- Against that stack, by hand: a task with an expired lease was recovered and completed, one with no retries left was dead-lettered, a 3 MB chunked body got 413, and logins through nginx with forged `X-Forwarded-For` values were still rate limited.
 
 There is no screenshot in the repository. Use the dashboard after Compose is up.
 
 ## Security
 
-- Passwords are bcrypt hashes. Access tokens are short-lived HS256 JWTs. Refresh token ids live in Redis and rotate on use.
+- Passwords are bcrypt hashes. Access tokens are short-lived HS256 JWTs. Refresh token ids live in Redis and work once. Changing the password revokes all refresh tokens. Access tokens already issued stay valid until they expire.
 - The browser stores tokens in `localStorage`, which is exposed to XSS. This is a demo choice, not a production session design.
 - Users can access only their own agents, tasks, records, and dead letters. Missing resources return 404.
-- The HTTP tool rejects non-HTTP schemes, credentials in URLs, localhost, private, link-local, reserved, multicast, unspecified, and cloud-metadata addresses. DNS answers are checked, and each redirect is checked again. A public hostname still has a small DNS time-of-check/time-of-use window.
+- The HTTP tool rejects non-HTTP schemes, credentials in URLs, localhost, private, link-local, shared (`100.64.0.0/10`), reserved, multicast, unspecified, and cloud-metadata addresses. DNS answers are checked, and each redirect is checked again. A public hostname still has a small DNS time-of-check/time-of-use window.
 - The worker does not run shell commands or generated code. Tool arguments are schema-checked.
-- Request bodies are limited to 1 MB. Login, general API use, and task creation are rate limited.
-- Compose sets `TRUST_PROXY=true` so nginx can pass the client IP. Do not expose port 8000 to untrusted clients with that flag on, because `X-Forwarded-For` can be spoofed.
-- `npm audit --omit=dev` reports two moderate React Router advisories. The suggested fix is a major upgrade to React Router 7, which this app has not adopted. The critical audit findings are in development dependencies, including Vitest. They are not fixed by a lockfile-only patch.
+- Request bodies are limited to 1 MB, including chunked bodies. The HTTP tool stops reading a response at 200 KB. Login, registration, general API use, and task creation are rate limited.
+- Compose sets `TRUST_PROXY=true` so nginx can pass the client IP. Do not expose the API port (8002) to untrusted clients with that flag on, because a client that skips nginx can spoof `X-Forwarded-For`.
+- On 24 December 2026, `npm audit --omit=dev` reported two vulnerable packages, one high (`react-router`) and one moderate (`react-router-dom`). The fix is a major upgrade to React Router 7, which this app has not adopted. Five more findings, two of them critical, are in development dependencies and need major upgrades of Vitest and jsdom.
 - No license file is included yet. See the note below.
 
 Operational failures are described in [RUNBOOK.md](RUNBOOK.md). [PROJECT_STATUS.md](PROJECT_STATUS.md) records implementation scope and verification notes.
@@ -261,9 +262,10 @@ Operational failures are described in [RUNBOOK.md](RUNBOOK.md). [PROJECT_STATUS.
 
 - One worker process type, not Celery and not a multi-region scheduler
 - Mock decisions are deterministic rules, not a general model
-- SSE closes after a terminal status or about 120 seconds
-- Frontend automated tests cover formatting and the status badge, not full browser flows
-- Local Postgres and Redis ports are published by Compose for debugging
+- SSE closes after a terminal status or about 120 seconds. The dashboard reconnects until the task finishes
+- Frontend automated tests cover formatting, the status badge, session refresh, and live task updates with a mocked API, not full browser flows
+- Compose publishes Postgres (5434) and Redis (6381) on localhost only, for debugging. Redis has no password
+- A task that is retried or recovered starts again from the first step, so its tools can run more than once
 
 ## License and contributions
 

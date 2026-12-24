@@ -6,6 +6,7 @@ import { ErrorState, LoadingState } from "../components/States";
 import { formatTime } from "../lib/format";
 
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
+const RECONNECT_MS = 1000;
 
 export function ExecutionDetailPage() {
   const { taskId } = useParams();
@@ -13,44 +14,56 @@ export function ExecutionDetailPage() {
   const [records, setRecords] = useState<RecordItem[]>([]);
   const [error, setError] = useState("");
   const [live, setLive] = useState(false);
+  const [followKey, setFollowKey] = useState(0);
 
   useEffect(() => {
     if (!taskId) return;
     const controller = new AbortController();
     let cancelled = false;
 
+    /** Reads one event stream until it closes. Returns true when there is nothing more to follow. */
+    async function readStream(): Promise<boolean> {
+      let finished = false;
+      const response = await apiFetch(`/api/v1/tasks/${taskId}/events`, {
+        headers: { Accept: "text/event-stream" },
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) {
+        const fallback = await api<TaskDetail>(`/api/v1/tasks/${taskId}`);
+        if (!cancelled) setTask(fallback);
+        return true;
+      }
+      setLive(true);
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (!cancelled) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop() ?? "";
+        for (const part of parts) {
+          const dataLine = part
+            .split("\n")
+            .filter((line) => line.startsWith("data:"))
+            .map((line) => line.slice(5).trim())
+            .join("");
+          if (!dataLine) continue;
+          const payload = JSON.parse(dataLine) as TaskDetail;
+          if (!cancelled) setTask(payload);
+          finished = TERMINAL.has(payload.status);
+        }
+      }
+      return finished;
+    }
+
     async function follow() {
       setError("");
       try {
-        const response = await apiFetch(`/api/v1/tasks/${taskId}/events`, {
-          headers: { Accept: "text/event-stream" },
-          signal: controller.signal,
-        });
-        if (!response.ok || !response.body) {
-          const fallback = await api<TaskDetail>(`/api/v1/tasks/${taskId}`);
-          if (!cancelled) setTask(fallback);
-          return;
-        }
-        setLive(true);
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        while (!cancelled) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          buffer += decoder.decode(chunk.value, { stream: true });
-          const parts = buffer.split("\n\n");
-          buffer = parts.pop() ?? "";
-          for (const part of parts) {
-            const dataLine = part
-              .split("\n")
-              .filter((line) => line.startsWith("data:"))
-              .map((line) => line.slice(5).trim())
-              .join("");
-            if (!dataLine) continue;
-            const payload = JSON.parse(dataLine) as TaskDetail;
-            if (!cancelled) setTask(payload);
-          }
+        // The server closes each stream after about 120 seconds, so reconnect until the task finishes.
+        while (!cancelled && !(await readStream())) {
+          await new Promise((resolve) => setTimeout(resolve, RECONNECT_MS));
         }
       } catch (err) {
         if (!cancelled && !(err instanceof DOMException && err.name === "AbortError")) {
@@ -72,7 +85,7 @@ export function ExecutionDetailPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [taskId]);
+  }, [taskId, followKey]);
 
   useEffect(() => {
     if (!task?.id) return;
@@ -87,6 +100,7 @@ export function ExecutionDetailPage() {
     try {
       const next = await api<TaskDetail>(`/api/v1/tasks/${taskId}/${path}`, { method: "POST" });
       setTask(next);
+      if (path === "retry") setFollowKey((key) => key + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action failed");
     }
@@ -104,7 +118,7 @@ export function ExecutionDetailPage() {
           <h1>{task.title}</h1>
           <p className="lede">
             {task.agent_name ? <Link to={`/agents/${task.agent_id}`}>{task.agent_name}</Link> : "Agent"} ·{" "}
-            {live && !terminal ? <span className="live">Live</span> : "Settled"}
+            {terminal ? "Settled" : live ? <span className="live">Live</span> : "Not live"}
           </p>
         </div>
         <div className="button-row">

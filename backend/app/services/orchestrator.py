@@ -4,17 +4,18 @@ import json
 import logging
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Any
 
 from redis.exceptions import RedisError
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.constants import DELAYED_KEY, QUEUE_KEY, TERMINAL_TASK_STATUSES, event_channel, queue_marker
 from app.errors import AppError
-from app.metrics import queue_depth
+from app.metrics import dead_letters_total, queue_depth, tasks_total
 from app.models import Agent, DeadLetter, Task
 from app.redis_client import get_redis
 from app.services.activity import record_activity
@@ -112,10 +113,15 @@ def _find_existing(db: Session, owner_id: str, idempotency_key: str) -> Task | N
 
 def _queue_pending(db: Session, task: Task) -> None:
     enqueue_now(task.id)
-    task.status = "queued"
-    task.queued_at = utcnow()
-    task.scheduled_at = task.queued_at
-    task.updated_at = task.queued_at
+    now = utcnow()
+    # A worker can claim, or even finish, the task as soon as it is pushed.
+    # Only move it to queued if it is still pending, so that progress is kept.
+    db.execute(
+        update(Task)
+        .where(Task.id == task.id, Task.status == "pending")
+        .values(status="queued", queued_at=now, scheduled_at=now, updated_at=now)
+        .execution_options(synchronize_session=False)
+    )
     db.commit()
     db.refresh(task)
     publish_task(task)
@@ -212,7 +218,12 @@ def fail_task(db: Session, task: Task, reason: str, dead_letter: bool) -> Task:
     task.lease_expires_at = None
     task.worker_id = None
     db.commit()
-    if dead_letter:
+    return _record_failure(db, task)
+
+
+def _record_failure(db: Session, task: Task) -> Task:
+    """Store the dead letter, event, and activity for a task already saved as failed."""
+    if task.dead_letter:
         db.add(
             DeadLetter(
                 task_id=task.id,
@@ -236,7 +247,7 @@ def fail_task(db: Session, task: Task, reason: str, dead_letter: bool) -> Task:
         task.error or "Task failed",
         agent_id=task.agent_id,
         task_id=task.id,
-        details={"dead_letter": dead_letter, "attempt": task.attempt},
+        details={"dead_letter": task.dead_letter, "attempt": task.attempt},
     )
     return task
 
@@ -331,6 +342,20 @@ def reconcile_queued_tasks() -> int:
         db_session.close()
 
 
+def _release_expired(db: Session, task: Task, now: datetime, **values: Any) -> bool:
+    """Take a task from its worker, unless the worker finished or renewed the lease first."""
+    result = db.execute(
+        update(Task)
+        .where(Task.id == task.id, Task.status == "running")
+        .where(or_(Task.lease_expires_at.is_(None), Task.lease_expires_at < now))
+        .values(worker_id=None, lease_expires_at=None, updated_at=now, **values)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    db.refresh(task)
+    return result.rowcount == 1
+
+
 def recover_expired_leases() -> int:
     from app.database import SessionLocal
 
@@ -344,15 +369,29 @@ def recover_expired_leases() -> int:
             if lease and lease > now:
                 continue
             if task.cancel_requested:
-                mark_cancelled(db, task, "Cancelled while the worker lease was expired")
+                reason = "Cancelled while the worker lease was expired"
+                if _release_expired(db, task, now, status="cancelled", error=reason, finished_at=now):
+                    publish_task(task)
+                    record_activity(
+                        db, task.owner_id, "task.cancelled", reason, agent_id=task.agent_id, task_id=task.id
+                    )
                 continue
-            task.status = "queued"
-            task.worker_id = None
-            task.lease_expires_at = None
-            task.error = "Recovered after the worker lease expired"
-            task.updated_at = now
-            task.scheduled_at = now
-            db.commit()
+            # Count the lost run, so a task that always crashes or stalls its worker cannot loop forever.
+            attempt = task.attempt + 1
+            if attempt > task.max_retries:
+                reason = "Worker lease expired and no retries are left"
+                if _release_expired(
+                    db, task, now, status="failed", error=reason, attempt=attempt, dead_letter=True, finished_at=now
+                ):
+                    _record_failure(db, task)
+                    tasks_total.labels(status="failed").inc()
+                    dead_letters_total.inc()
+                continue
+            reason = "Recovered after the worker lease expired"
+            if not _release_expired(
+                db, task, now, status="queued", error=reason, attempt=attempt, scheduled_at=now
+            ):
+                continue
             try:
                 enqueue_now(task.id)
             except RedisError:
@@ -374,8 +413,6 @@ def recover_expired_leases() -> int:
 
 
 def claim_task(db: Session, task_id: str) -> tuple[Task, str] | None:
-    from sqlalchemy import update
-
     task = db.get(Task, task_id)
     if task is None or task.status in TERMINAL_TASK_STATUSES:
         return None

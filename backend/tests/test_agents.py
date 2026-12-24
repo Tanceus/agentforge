@@ -50,3 +50,15 @@ def test_paused_agent_rejects_tasks(client):
     )
     assert rejected.status_code == 409
     assert rejected.json()["error"]["code"] == "agent_not_active"
+
+
+def test_update_rejects_null_for_required_fields(client):
+    token = register(client)["access_token"]
+    agent = create_agent(client, token)
+    path = f"/api/v1/agents/{agent['id']}"
+    for field in ("name", "description", "system_prompt", "tools", "max_retries", "timeout_seconds"):
+        response = client.patch(path, json={field: None}, headers=auth_header(token))
+        assert response.status_code == 422, field
+    # These two are optional: null means "use the default".
+    cleared = client.patch(path, json={"provider": None, "model": None}, headers=auth_header(token))
+    assert cleared.status_code == 200

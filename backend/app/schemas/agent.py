@@ -46,6 +46,16 @@ class AgentUpdate(BaseModel):
     max_retries: int | None = Field(default=None, ge=0, le=10)
     timeout_seconds: int | None = Field(default=None, ge=5, le=300)
 
+    @field_validator(
+        "name", "description", "system_prompt", "tools", "max_retries", "timeout_seconds", mode="before"
+    )
+    @classmethod
+    def reject_null(cls, value: object) -> object:
+        """Leaving a field out keeps its value. Sending null would break a NOT NULL column."""
+        if value is None:
+            raise ValueError("must not be null")
+        return value
+
     @field_validator("tools")
     @classmethod
     def validate_tools(cls, value: list[str] | None) -> list[str] | None:

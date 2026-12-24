@@ -70,3 +70,35 @@ def test_admin_overview_is_role_gated(client, db):
     allowed = client.get("/api/v1/admin/overview", headers=headers)
     assert allowed.status_code == 200
     assert allowed.json()["users"] >= 1
+
+
+def test_password_change_revokes_refresh_tokens(client):
+    created = register(client)
+    other_device = client.post("/api/v1/auth/login", json={"email": "ada@example.com", "password": "password123"}).json()
+    changed = client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "password123", "new_password": "newpassword123"},
+        headers=auth_header(created["access_token"]),
+    )
+    assert changed.status_code == 204
+    for token in (created["refresh_token"], other_device["refresh_token"]):
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": token}).status_code == 401
+    fresh = client.post("/api/v1/auth/login", json={"email": "ada@example.com", "password": "newpassword123"}).json()
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": fresh["refresh_token"]}).status_code == 200
+
+
+def test_refresh_token_works_once_when_requests_overlap(client, redis_client, monkeypatch):
+    body = {"refresh_token": register(client)["refresh_token"]}
+    statuses = []
+    real_delete = redis_client.delete
+
+    def delete_after_second_request(*keys):
+        # A second request arrives after the first has read the token but before it is deleted.
+        monkeypatch.setattr(redis_client, "delete", real_delete)
+        statuses.append(client.post("/api/v1/auth/refresh", json=body).status_code)
+        return real_delete(*keys)
+
+    monkeypatch.setattr(redis_client, "delete", delete_after_second_request)
+    statuses.append(client.post("/api/v1/auth/refresh", json=body).status_code)
+    statuses.append(client.post("/api/v1/auth/refresh", json=body).status_code)
+    assert statuses.count(200) == 1

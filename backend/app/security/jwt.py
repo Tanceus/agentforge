@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -30,7 +32,13 @@ def create_access_token(user_id: str, role: str) -> str:
     return _encode(payload)
 
 
-def create_refresh_token(user_id: str) -> tuple[str, str]:
+def password_version(password_hash: str) -> str:
+    """Identify the current password in a refresh token without exposing its hash."""
+    secret = get_settings().jwt_secret.encode("utf-8")
+    return hmac.new(secret, password_hash.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+
+
+def create_refresh_token(user_id: str, password_hash: str) -> tuple[str, str]:
     settings = get_settings()
     now = utcnow()
     jti = str(uuid.uuid4())
@@ -38,6 +46,7 @@ def create_refresh_token(user_id: str) -> tuple[str, str]:
         "sub": user_id,
         "type": "refresh",
         "jti": jti,
+        "pwv": password_version(password_hash),
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(days=settings.refresh_token_days)).timestamp()),
     }

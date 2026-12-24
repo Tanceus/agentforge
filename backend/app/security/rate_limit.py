@@ -32,9 +32,10 @@ def enforce_rate_limit(identity: str, scope: str, limit: int) -> None:
 def client_ip(request) -> str:  # type: ignore[no-untyped-def]
     settings = get_settings()
     if settings.trust_proxy:
-        forwarded = request.headers.get("x-forwarded-for")
+        # The proxy appends the address it saw. Earlier entries come from the client and can be forged.
+        forwarded = request.headers.getlist("x-forwarded-for")
         if forwarded:
-            return forwarded.split(",")[0].strip() or "unknown"
+            return forwarded[-1].split(",")[-1].strip() or "unknown"
     if request.client and request.client.host:
         return request.client.host
     return "unknown"

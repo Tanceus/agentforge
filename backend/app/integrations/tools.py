@@ -33,6 +33,7 @@ STOPWORDS = {
     "our",
     "its",
 }
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 URGENCY_KEYWORDS = ("urgent", "critical", "asap", "emergency", "outage", "sev-1", "sev1")
 
 
@@ -266,25 +267,31 @@ def safe_fetch(
             if hop == 0 and body is not None and method == "POST":
                 content = body.encode("utf-8")
                 headers["content-type"] = content_type or "application/json"
+            raw = bytearray()
             try:
-                response = http.request(request_method, current, content=content, headers=headers)
+                with http.stream(request_method, current, content=content, headers=headers) as response:
+                    if response.status_code not in REDIRECT_STATUSES:
+                        # Stop at the limit, so a huge response cannot fill the worker's memory.
+                        for chunk in response.iter_bytes():
+                            raw += chunk
+                            if len(raw) > settings.http_tool_max_bytes:
+                                break
             except httpx.TimeoutException as exc:
                 raise TransientToolError("HTTP request timed out") from exc
             except httpx.HTTPError as exc:
                 raise TransientToolError("HTTP request failed") from exc
-            if response.status_code in {301, 302, 303, 307, 308}:
+            if response.status_code in REDIRECT_STATUSES:
                 location = response.headers.get("location")
                 if not location:
                     raise PermanentToolError("Redirect is missing a location")
                 current = urljoin(str(response.url), location)
                 continue
-            raw = response.content[: settings.http_tool_max_bytes]
-            text = raw.decode("utf-8", errors="replace")
+            text = bytes(raw[: settings.http_tool_max_bytes]).decode("utf-8", errors="replace")
             return {
                 "status_code": response.status_code,
                 "url": str(response.url),
                 "body": text[:4000],
-                "truncated": len(response.content) > settings.http_tool_max_bytes,
+                "truncated": len(raw) > settings.http_tool_max_bytes,
             }
         raise PermanentToolError("Too many redirects")
     finally:

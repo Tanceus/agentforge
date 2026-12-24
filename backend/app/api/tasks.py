@@ -135,6 +135,9 @@ def retry_task(task_id: str, user: User = Depends(get_current_user), db: Session
 @router.get("/tasks/{task_id}/events")
 def task_events(task_id: str, user: User = Depends(get_current_user)) -> StreamingResponse:
     _limit(user)
+    # Check before streaming starts, while a 404 status can still be sent.
+    with SessionLocal() as db:
+        get_owned_task(db, user, task_id)
 
     def generate():
         last = None
