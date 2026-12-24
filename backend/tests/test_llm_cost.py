@@ -8,7 +8,8 @@ from sqlalchemy import select
 
 from app.config import get_settings, validate_runtime_settings
 from app.integrations.llm import LLMDecision, OpenAICompatibleLLM
-from app.models import Agent
+from app.models import Agent, Task
+from app.seed import seed
 from app.workers.runner import process_available
 from tests.conftest import auth_header, create_agent, register
 
@@ -142,3 +143,54 @@ def test_manual_retry_counts_towards_the_daily_cap(client, db, token, settings, 
     assert client.get(path, headers=auth_header(token)).json()["status"] == "failed"
     assert client.post(f"{path}/retry", headers=auth_header(token)).status_code == 429
     assert client.get(path, headers=auth_header(token)).json()["status"] == "failed"
+
+
+@pytest.fixture
+def demo_token(client, settings, monkeypatch):
+    for name, value in {
+        "environment": "production",
+        "demo_mode": True,
+        "demo_user_password": "a-shared-demo-password",
+        "trust_proxy": True,
+        "demo_daily_tasks_per_visitor": 2,
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    seed()
+    login = {"email": "demo@example.com", "password": "a-shared-demo-password"}
+    return client.post("/api/v1/auth/login", json=login).json()["access_token"]
+
+
+def _visitor_sends(client, token, address, count):
+    headers = {**auth_header(token), "X-Forwarded-For": address}
+    agent = client.get("/api/v1/agents", headers=headers).json()["items"][0]["id"]
+    sent = [
+        client.post(f"/api/v1/agents/{agent}/tasks", json={"input": {"text": "hello"}}, headers=headers)
+        for _ in range(count)
+    ]
+    return [response.status_code for response in sent], sent[-1]
+
+
+def test_one_demo_visitor_cannot_use_up_the_shared_cap(client, demo_token, settings, monkeypatch):
+    # The seeded task counts once, so three more tasks fit under the shared cap.
+    monkeypatch.setattr(settings, "daily_tasks_per_user", 4)
+    statuses, refused = _visitor_sends(client, demo_token, "203.0.113.7", 8)
+    assert statuses == [201, 201] + [429] * 6
+    assert refused.json()["error"]["code"] == "daily_limit"
+    assert int(refused.headers["retry-after"]) > 0
+    # The refused requests did not count, so a second visitor still gets the last place.
+    assert _visitor_sends(client, demo_token, "203.0.113.8", 2)[0] == [201, 429]
+
+
+def test_demo_visitor_cannot_retry_past_the_cap(client, db, demo_token):
+    _visitor_sends(client, demo_token, "203.0.113.7", 2)
+    task = db.scalar(select(Task).where(Task.title == "hello"))
+    task.status = "failed"
+    db.commit()
+    headers = {**auth_header(demo_token), "X-Forwarded-For": "203.0.113.7"}
+    assert client.post(f"/api/v1/tasks/{task.id}/retry", headers=headers).status_code == 429
+
+
+def test_visitor_cap_is_only_for_the_demo_account(client, demo_token):
+    token = register(client, email="other@example.com")["access_token"]
+    agent = create_agent(client, token)["id"]
+    assert [_send(client, token, agent, f"normal-{n:03d}").status_code for n in range(3)] == [201, 201, 201]

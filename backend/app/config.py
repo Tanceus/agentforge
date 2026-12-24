@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     retry_max_seconds: float = 60.0
     seed_demo: bool = True
     demo_mode: bool = False
+    demo_daily_tasks_per_visitor: int = Field(default=15, ge=0)
     demo_reset_hours: float = Field(default=6, ge=0)
     registration_enabled: bool = True
     demo_user_email: str = "demo@example.com"

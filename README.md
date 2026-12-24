@@ -212,6 +212,7 @@ Compose supplies local defaults, including a development-only JWT secret. To ove
 | `HTTP_TOOL_ENABLED` | Lets agents use `http_request`. Default `true`, but `false` in the production Compose file. |
 | `SEED_DEMO` | Seed the demo users, agent, and one completed task. |
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | Demo operator. |
+| `DEMO_DAILY_TASKS_PER_VISITOR` | Demo tasks per visitor address and UTC day, including manual retries. Default 15. 0 turns it off. |
 | `DEMO_RESET_HOURS` | Hours between resets of the production demo account. Default 6. 0 turns resets off. |
 | `ADMIN_USER_EMAIL` / `ADMIN_USER_PASSWORD` | Demo admin. |
 | `TRUST_PROXY` | Use the last `X-Forwarded-For` entry, which nginx sets, as the client IP. Compose sets this on the API because nginx is the proxy. |

@@ -49,7 +49,7 @@ def test_api_and_worker_get_the_same_llm_controls():
     for name in ("LLM_PROVIDER", "LLM_MODEL", "LLM_OPENAI_ENABLED", "LLM_ALLOWED_MODELS", "LLM_MAX_TOKENS"):
         assert SERVICES["api"]["environment"][name] == SERVICES["worker"]["environment"][name], name
     assert SERVICES["api"]["environment"]["LLM_OPENAI_ENABLED"] == "${LLM_OPENAI_ENABLED:-false}"
-    assert {"DAILY_TASKS_PER_USER", "DAILY_TASKS_TOTAL"} <= set(SERVICES["api"]["environment"])
+    assert {"DAILY_TASKS_PER_USER", "DAILY_TASKS_TOTAL", "DEMO_DAILY_TASKS_PER_VISITOR"} <= set(SERVICES["api"]["environment"])
 
 
 def test_every_service_restarts_and_rotates_its_logs():
