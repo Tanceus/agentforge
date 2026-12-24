@@ -162,3 +162,45 @@ def test_visitors_sharing_the_demo_account_have_separate_limits(client, demo, pr
     for attempt in (visit, login):
         assert [attempt("203.0.113.7") for _ in range(3)] == [200, 200, 429]
         assert attempt("203.0.113.8") == 200
+
+
+def _try_demo(client):
+    return client.post("/api/v1/auth/demo")
+
+
+def test_visitor_can_try_the_demo_without_a_password(client, demo):
+    config = client.get("/api/v1/config")
+    assert config.json()["demo"] is True
+    session = _try_demo(client)
+    assert session.status_code == 200
+    assert session.json()["user"]["email"] == EMAIL
+    assert client.get("/api/v1/auth/me", headers=auth_header(session.json()["access_token"])).status_code == 200
+    assert PASSWORD not in config.text + session.text
+
+
+@pytest.mark.parametrize("setting, value", [("demo_mode", False), ("environment", "development")])
+def test_demo_sign_in_is_off_without_demo_mode_in_production(client, demo, production, monkeypatch, setting, value):
+    # The account still exists and is active, so only the setting protects it.
+    monkeypatch.setattr(production, setting, value)
+    assert client.get("/api/v1/config").json()["demo"] is False
+    refused = _try_demo(client)
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "demo_off"
+
+
+def test_demo_sign_in_only_ever_opens_the_demo_account(client, production):
+    # Someone registered the configured address, so it is not a demo account.
+    register(client, email=EMAIL)
+    assert _try_demo(client).status_code == 403
+
+
+def test_demo_sign_in_is_rate_limited_per_visitor(client, demo, production, monkeypatch):
+    monkeypatch.setattr("app.security.rate_limit.time", SimpleNamespace(time=lambda: 1_800_000_000.0))
+    monkeypatch.setattr(production, "trust_proxy", True)
+    monkeypatch.setattr(production, "login_rate_limit_per_minute", 2)
+
+    def visit(address):
+        return client.post("/api/v1/auth/demo", headers={"X-Forwarded-For": address}).status_code
+
+    assert [visit("203.0.113.7") for _ in range(3)] == [200, 200, 429]
+    assert visit("203.0.113.8") == 200

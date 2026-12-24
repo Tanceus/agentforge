@@ -64,6 +64,7 @@ services:
       CORS_ORIGINS: https://${SITE_ADDRESS:?Set SITE_ADDRESS in .env.production}
       DAILY_TASKS_PER_USER: ${DAILY_TASKS_PER_USER:-100}
       DAILY_TASKS_TOTAL: ${DAILY_TASKS_TOTAL:-500}
+      DEMO_DAILY_TASKS_PER_VISITOR: ${DEMO_DAILY_TASKS_PER_VISITOR:-15}
       SEED_DEMO: "false"
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
       DEMO_MODE: ${DEMO_MODE:-false}
@@ -102,6 +103,7 @@ services:
       LLM_ALLOWED_MODELS: ${LLM_ALLOWED_MODELS:-gpt-4o-mini}
       LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-1000}
       HTTP_TOOL_ENABLED: ${HTTP_TOOL_ENABLED:-false}
+      DEMO_RESET_HOURS: ${DEMO_RESET_HOURS:-6}
       # Only the worker calls the provider, so only it gets the key.
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}

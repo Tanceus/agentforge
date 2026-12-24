@@ -55,7 +55,7 @@ def enqueue_agent_task(
     key = idempotency_key or payload.idempotency_key
     if key and not IDEMPOTENCY_RE.match(key):
         raise AppError("validation_error", "Idempotency key must be 8-200 characters of letters, numbers, ., _, :, or -", 422)
-    task, created = create_task(db, agent, user.id, payload.input, key, payload.title)
+    task, created = create_task(db, agent, user.id, payload.input, key, payload.title, user.demo_visitor)
     response.status_code = 201 if created else 200
     if not created:
         response.headers["Idempotency-Replayed"] = "true"
@@ -127,7 +127,7 @@ def cancel_task(task_id: str, user: User = Depends(get_current_user), db: Sessio
 def retry_task(task_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> TaskDetail:
     _limit(user, "tasks")
     task = get_owned_task(db, user, task_id)
-    manual_retry(db, task)
+    manual_retry(db, task, user.demo_visitor)
     db.refresh(task)
     return _detail(db, task)
 

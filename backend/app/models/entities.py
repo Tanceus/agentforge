@@ -23,6 +23,7 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # The production demo account. Its password is public, so it is restricted wherever this is checked.
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    demo_reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 

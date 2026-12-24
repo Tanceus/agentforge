@@ -29,7 +29,8 @@ def get_current_user(
     if user is None or not user.is_active:
         raise AppError("unauthorized", "Invalid or expired token", 401)
     # Strangers share the demo account, so its limits count each visitor's address separately.
-    user.rate_identity = f"{user.id}:{client_ip(request)}" if user.is_demo else user.id
+    user.demo_visitor = f"{user.id}:{client_ip(request)}" if user.is_demo else None
+    user.rate_identity = user.demo_visitor or user.id
     return user
 
 

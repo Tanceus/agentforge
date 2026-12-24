@@ -135,6 +135,7 @@ def create_task(
     payload: dict,
     idempotency_key: str | None,
     title: str | None,
+    demo_visitor: str | None = None,
 ) -> tuple[Task, bool]:
     key = idempotency_key or uuid.uuid4().hex
     existing = _find_existing(db, owner_id, key)
@@ -151,8 +152,9 @@ def create_task(
                 ) from exc
         return existing, False
 
-    enforce_daily_task_cap(owner_id)
+    enforce_daily_task_cap(owner_id, demo_visitor)
     text = build_input_text(payload)
+    agent_id = agent.id
     task = Task(
         agent_id=agent.id,
         owner_id=owner_id,
@@ -173,6 +175,9 @@ def create_task(
         raced = _find_existing(db, owner_id, key)
         if raced:
             return raced, False
+        if db.get(Agent, agent_id) is None:
+            # For example, the demo account was reset a moment ago.
+            raise AppError("agent_removed", "This agent no longer exists. Reload the page.", 409)
         raise
     db.refresh(task)
     record_activity(
@@ -285,10 +290,10 @@ def schedule_retry(db: Session, task: Task, reason: str) -> Task:
     return task
 
 
-def manual_retry(db: Session, task: Task) -> Task:
+def manual_retry(db: Session, task: Task, demo_visitor: str | None = None) -> Task:
     if task.status != "failed":
         raise AppError("invalid_state", "Only failed tasks can be retried", 409)
-    enforce_daily_task_cap(task.owner_id)
+    enforce_daily_task_cap(task.owner_id, demo_visitor)
     now = utcnow()
     task.status = "queued"
     task.dead_letter = False

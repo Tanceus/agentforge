@@ -61,6 +61,7 @@ Add `--env-file .env.production -f docker-compose.prod.yml` to the `docker compo
 - Caddy fails with `port is already allocated` or `address already in use`: another program has port 80 or 443. Stop it, then recreate Caddy with `up -d --force-recreate caddy`. A plain `up -d` can start it without a network.
 - `403 llm_not_allowed`: the `openai` provider is off, or the model is not in `LLM_ALLOWED_MODELS`.
 - `403 demo_restricted`: the shared demo account tried something it may not do.
+- `403 demo_off`: `DEMO_MODE` is off, or the demo account does not exist.
 - `403 registration_closed`: `REGISTRATION_ENABLED` is off.
 - `403 tool_disabled`: `HTTP_TOOL_ENABLED` is off.
 - `429 daily_limit`: a daily task cap is used up. It resets at midnight UTC.

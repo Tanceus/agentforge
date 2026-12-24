@@ -39,11 +39,13 @@ def _count_today(client, identity: str, seconds_left: int) -> int:
     return count
 
 
-def enforce_daily_task_cap(user_id: str) -> None:
-    """Count one task for the user and for the whole server. Days are in UTC."""
+def enforce_daily_task_cap(user_id: str, demo_visitor: str | None = None) -> None:
+    """Count one task for the demo visitor, the user, and the whole server. Days are in UTC."""
     settings = get_settings()
     seconds_left = DAY_SECONDS - int(time.time()) % DAY_SECONDS
+    visitor_cap = settings.demo_daily_tasks_per_visitor if demo_visitor else 0
     caps = (
+        (demo_visitor, visitor_cap, "Your daily demo limit is used up"),
         (user_id, settings.daily_tasks_per_user, "Your daily task limit is used up"),
         ("everyone", settings.daily_tasks_total, "This server's daily task limit is used up"),
     )
@@ -55,7 +57,7 @@ def enforce_daily_task_cap(user_id: str) -> None:
         except RedisError as exc:
             raise AppError("dependency_unavailable", "Rate limiter is unavailable", 503) from exc
         if count > cap:
-            # The user's own cap comes first, so one user cannot use up everyone's by repeating.
+            # The narrowest cap comes first, so refused requests never count towards a shared one.
             raise AppError("daily_limit", message, 429, details={"retry_after_seconds": seconds_left})
 
 

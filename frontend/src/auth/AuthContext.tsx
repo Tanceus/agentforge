@@ -7,6 +7,7 @@ type AuthState = {
   error: string | null;
   retry: () => void;
   login: (email: string, password: string) => Promise<void>;
+  tryDemo: () => Promise<void>;
   register: (fullName: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -60,6 +61,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           body: { email, password },
         });
         setUser(storeSession(payload));
+      },
+      async tryDemo() {
+        setUser(storeSession(await api<TokenResponse>("/api/v1/auth/demo", { method: "POST" })));
       },
       async register(fullName, email, password) {
         const payload = await api<TokenResponse>("/api/v1/auth/register", {

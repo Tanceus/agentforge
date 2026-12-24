@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     retry_max_seconds: float = 60.0
     seed_demo: bool = True
     demo_mode: bool = False
+    demo_daily_tasks_per_visitor: int = Field(default=15, ge=0)
+    demo_reset_hours: float = Field(default=6, ge=0)
     registration_enabled: bool = True
     demo_user_email: str = "demo@example.com"
     demo_user_password: str = "DemoPass123!"
@@ -57,6 +59,11 @@ class Settings(BaseSettings):
     def normalize_environment(cls, value: object) -> object:
         """Accept "Production" but not "prod": a typo must not skip the production checks."""
         return value.strip().lower() if isinstance(value, str) else value
+
+    @property
+    def demo_login_enabled(self) -> bool:
+        """DEMO_MODE does nothing outside production."""
+        return self.demo_mode and self.environment == "production"
 
     @property
     def cors_origin_list(self) -> list[str]:

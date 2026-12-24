@@ -212,6 +212,8 @@ Compose supplies local defaults, including a development-only JWT secret. To ove
 | `HTTP_TOOL_ENABLED` | Lets agents use `http_request`. Default `true`, but `false` in the production Compose file. |
 | `SEED_DEMO` | Seed the demo users, agent, and one completed task. |
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | Demo operator. |
+| `DEMO_DAILY_TASKS_PER_VISITOR` | Demo tasks per visitor address and UTC day, including manual retries. Default 15. 0 turns it off. |
+| `DEMO_RESET_HOURS` | Hours between resets of the production demo account. Default 6. 0 turns resets off. |
 | `ADMIN_USER_EMAIL` / `ADMIN_USER_PASSWORD` | Demo admin. |
 | `TRUST_PROXY` | Use the last `X-Forwarded-For` entry, which nginx sets, as the client IP. Compose sets this on the API because nginx is the proxy. |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Postgres image settings. |
@@ -233,6 +235,12 @@ To try it on your own computer, set `SITE_ADDRESS=agentforge.localhost`. The bro
 
 **Demo account:** `DEMO_MODE=true` creates one shared account, and no admin. It cannot change its password or profile, and its agents use only the mock provider. Setting `DEMO_MODE=false` and restarting the stack with the command above disables the account.
 
+With demo mode on, the login page shows a "Try the demo" button. The server signs the visitor in, so the browser never receives the password.
+
+The worker clears the demo account and restores its example agent and task every 6 hours. It waits for unfinished tasks first, and never touches other accounts. Change the interval with `DEMO_RESET_HOURS`, or set 0 to turn it off.
+
+The dashboard hides the options below while they are off.
+
 **Registration** is closed unless you set `REGISTRATION_ENABLED=true`. New accounts do not have the demo restrictions.
 
 **`http_request`** is off unless you set `HTTP_TOOL_ENABLED=true`. When it is on, any account can send requests to public sites from your server.
@@ -246,7 +254,7 @@ ssh -L 3001:GRAFANA_ADDRESS:3000 you@your-server
 
 The Postgres and Grafana passwords take effect only when their volumes are first created. Editing `.env.production` later does not change them.
 
-**Check it** with demo mode on. This runs a task, tries the forbidden actions, and tests rate limits. With `--restart` it also restarts every container and confirms that the data survived:
+**Check it** with demo mode on. This runs a task, tries the forbidden actions, and tests rate limits. With `--restart` it also restarts every container and confirms that the data survived. `--reset` also triggers the scheduled reset, which deletes the demo account's data, and adds a second test user that cannot sign in. Use it only on a test server:
 
 ```bash
 python scripts/verify_prod.py --env-file .env.production --restart
@@ -293,10 +301,10 @@ Set `AGENTFORGE_BASE_URL` if the API is not on `http://localhost:8002`.
 
 Run on 24 December 2026 on Windows with Python 3.13 and Node.js 22:
 
-- Backend: 141 passed, split into four parallel pytest runs
-- Frontend: 19 passed, and the production build completed
+- Backend: 166 passed, split into four parallel pytest runs
+- Frontend: 25 passed, and the production build completed
 - `python scripts/verify_http.py` exited 0 against the Compose stack with PostgreSQL, Redis, and nginx. It checks a full task run, an idempotent replay, the event stream, user isolation, and a blocked metadata address
-- `python scripts/verify_prod.py --restart` passed all 21 checks against the production stack, started from empty volumes at `agentforge.localhost`
+- `python scripts/verify_prod.py --restart --reset` passed all 29 checks against the production stack, started from empty volumes at `agentforge.localhost`
 - `npm audit --omit=dev` reported no vulnerabilities
 
 CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build, and the Docker image builds. It also starts the production stack without a real domain and runs `scripts/verify_prod.py`.
@@ -327,7 +335,7 @@ CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build,
 - **Direct API access:** the development Compose file trusts `X-Forwarded-For`, so a client that reaches port 8002 without nginx can fake its address. Do not expose that port to untrusted clients.
 - **Model support:** the OpenAI-compatible client is tested only with a fake HTTP transport, never a live provider.
 - **Test coverage:** backend tests use SQLite and fakeredis. Frontend tests use a mocked API. In CI, only `verify_prod.py` covers the full stack.
-- **Public demo:** demo visitors see and can change each other's data, and nothing deletes it automatically. There are no automatic backups.
+- **Public demo:** demo visitors see and can change each other's data until the next reset. There are no automatic backups.
 - **Performance:** no load tests have been run, and the worker has been tested only as a single process.
 - **Live updates:** each event stream closes after about 120 seconds. The dashboard reconnects until the task finishes.
 - **Development dependencies:** five `npm audit` findings remain, two of them critical. They need major upgrades of Vitest and jsdom and are not part of the production build.

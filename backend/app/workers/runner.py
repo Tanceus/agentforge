@@ -24,9 +24,11 @@ from app.services.orchestrator import (
     schedule_retry,
 )
 from app.services.activity import record_activity
+from app.services.demo import reset_demo_if_due
 from app.timeutils import as_utc, utcnow
 
 logger = logging.getLogger(__name__)
+DEMO_CHECK_SECONDS = 15
 WORKER_ID = str(uuid.uuid4())
 
 
@@ -174,6 +176,14 @@ def heartbeat() -> None:
     active_workers.set(count)
 
 
+def _reset_demo() -> None:
+    try:
+        reset_demo_if_due()
+    except Exception:
+        # Try again at the next check. A failed reset must not stop other tasks.
+        logger.exception("demo reset failed")
+
+
 def main() -> None:
     from app.config import get_settings
     from app.logging_config import configure_logging
@@ -183,9 +193,13 @@ def main() -> None:
     configure_logging(settings.log_level)
     start_http_server(settings.worker_metrics_port)
     logger.info("agentforge worker started")
+    next_demo_check = 0.0
     while True:
         try:
             heartbeat()
+            if time.monotonic() >= next_demo_check:
+                next_demo_check = time.monotonic() + DEMO_CHECK_SECONDS
+                _reset_demo()
             recover_expired_leases()
             reconcile_queued_tasks()
             promote_due_tasks()
