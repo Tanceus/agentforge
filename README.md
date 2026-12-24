@@ -212,6 +212,7 @@ Compose supplies local defaults, including a development-only JWT secret. To ove
 | `HTTP_TOOL_ENABLED` | Lets agents use `http_request`. Default `true`, but `false` in the production Compose file. |
 | `SEED_DEMO` | Seed the demo users, agent, and one completed task. |
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | Demo operator. |
+| `DEMO_RESET_HOURS` | Hours between resets of the production demo account. Default 6. 0 turns resets off. |
 | `ADMIN_USER_EMAIL` / `ADMIN_USER_PASSWORD` | Demo admin. |
 | `TRUST_PROXY` | Use the last `X-Forwarded-For` entry, which nginx sets, as the client IP. Compose sets this on the API because nginx is the proxy. |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Postgres image settings. |
@@ -232,6 +233,8 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 To try it on your own computer, set `SITE_ADDRESS=agentforge.localhost`. The browser will warn about Caddy's local certificate.
 
 **Demo account:** `DEMO_MODE=true` creates one shared account, and no admin. It cannot change its password or profile, and its agents use only the mock provider. Setting `DEMO_MODE=false` and restarting the stack with the command above disables the account.
+
+The worker clears the demo account and restores its example agent and task every 6 hours. It waits for unfinished tasks first, and never touches other accounts. Change the interval with `DEMO_RESET_HOURS`, or set 0 to turn it off.
 
 **Registration** is closed unless you set `REGISTRATION_ENABLED=true`. New accounts do not have the demo restrictions.
 
@@ -327,7 +330,7 @@ CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build,
 - **Direct API access:** the development Compose file trusts `X-Forwarded-For`, so a client that reaches port 8002 without nginx can fake its address. Do not expose that port to untrusted clients.
 - **Model support:** the OpenAI-compatible client is tested only with a fake HTTP transport, never a live provider.
 - **Test coverage:** backend tests use SQLite and fakeredis. Frontend tests use a mocked API. In CI, only `verify_prod.py` covers the full stack.
-- **Public demo:** demo visitors see and can change each other's data, and nothing deletes it automatically. There are no automatic backups.
+- **Public demo:** demo visitors see and can change each other's data until the next reset. There are no automatic backups.
 - **Performance:** no load tests have been run, and the worker has been tested only as a single process.
 - **Live updates:** each event stream closes after about 120 seconds. The dashboard reconnects until the task finishes.
 - **Development dependencies:** five `npm audit` findings remain, two of them critical. They need major upgrades of Vitest and jsdom and are not part of the production build.

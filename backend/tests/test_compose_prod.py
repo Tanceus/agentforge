@@ -87,3 +87,7 @@ def test_registration_is_closed_unless_opened():
 def test_http_tool_is_off_unless_turned_on():
     for name in ("api", "worker"):
         assert SERVICES[name]["environment"]["HTTP_TOOL_ENABLED"] == "${HTTP_TOOL_ENABLED:-false}", name
+
+
+def test_worker_resets_the_demo_every_six_hours():
+    assert SERVICES["worker"]["environment"]["DEMO_RESET_HOURS"] == "${DEMO_RESET_HOURS:-6}"

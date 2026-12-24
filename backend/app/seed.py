@@ -7,12 +7,9 @@ from app.database import SessionLocal
 from app.models import Agent, Task, User
 from app.security.passwords import hash_password, verify_password
 from app.services.activity import record_activity
+from app.services.demo import DEMO_AGENT_NAME, DEMO_IDEMPOTENCY_KEY, DEMO_INPUT, DEMO_TITLE, build_demo_agent
 
 logger = logging.getLogger(__name__)
-
-DEMO_AGENT_NAME = "Support Triage"
-DEMO_IDEMPOTENCY_KEY = "seed-demo-urgent-login"
-DEMO_INPUT = {"text": "Urgent: customer cannot log in to the billing portal"}
 
 
 def _ensure_user(db, email: str, password: str, full_name: str, role: str) -> User:
@@ -86,21 +83,7 @@ def seed() -> None:
             )
         )
         if agent is None:
-            agent = Agent(
-                owner_id=demo.id,
-                name=DEMO_AGENT_NAME,
-                description="Classifies a support message, branches on urgency, and stores the triage record.",
-                system_prompt=(
-                    "You triage customer support messages. Classify urgency, branch priority versus standard, "
-                    "and store the resulting record. Do not invent tools."
-                ),
-                provider="mock",
-                model="mock-triage-v1",
-                tools=["text_transform", "branch", "store_record"],
-                status="active",
-                max_retries=2,
-                timeout_seconds=60,
-            )
+            agent = build_demo_agent(demo.id)
             db.add(agent)
             db.commit()
             db.refresh(agent)
@@ -119,7 +102,7 @@ def seed() -> None:
                 demo.id,
                 DEMO_INPUT,
                 DEMO_IDEMPOTENCY_KEY,
-                "Urgent billing login",
+                DEMO_TITLE,
             )
             if not production:
                 process_available()

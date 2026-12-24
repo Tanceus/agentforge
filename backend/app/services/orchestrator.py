@@ -153,6 +153,7 @@ def create_task(
 
     enforce_daily_task_cap(owner_id)
     text = build_input_text(payload)
+    agent_id = agent.id
     task = Task(
         agent_id=agent.id,
         owner_id=owner_id,
@@ -173,6 +174,9 @@ def create_task(
         raced = _find_existing(db, owner_id, key)
         if raced:
             return raced, False
+        if db.get(Agent, agent_id) is None:
+            # For example, the demo account was reset a moment ago.
+            raise AppError("agent_removed", "This agent no longer exists. Reload the page.", 409)
         raise
     db.refresh(task)
     record_activity(

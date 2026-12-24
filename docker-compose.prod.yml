@@ -102,6 +102,7 @@ services:
       LLM_ALLOWED_MODELS: ${LLM_ALLOWED_MODELS:-gpt-4o-mini}
       LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-1000}
       HTTP_TOOL_ENABLED: ${HTTP_TOOL_ENABLED:-false}
+      DEMO_RESET_HOURS: ${DEMO_RESET_HOURS:-6}
       # Only the worker calls the provider, so only it gets the key.
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
