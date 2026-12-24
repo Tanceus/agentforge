@@ -18,7 +18,7 @@ from app.schemas.auth import (
     TokenResponse,
     UserOut,
 )
-from app.security.jwt import create_access_token, create_refresh_token, decode_token
+from app.security.jwt import create_access_token, create_refresh_token, decode_token, password_version
 from app.security.passwords import hash_password, verify_password
 from app.security.rate_limit import client_ip, enforce_rate_limit
 
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def _issue_tokens(user: User) -> TokenResponse:
     settings = get_settings()
     access = create_access_token(user.id, user.role)
-    refresh, jti = create_refresh_token(user.id)
+    refresh, jti = create_refresh_token(user.id, user.password_hash)
     get_redis().setex(refresh_key(jti), settings.refresh_token_seconds, user.id)
     return TokenResponse(
         access_token=access,
@@ -77,13 +77,15 @@ def refresh(payload: RefreshRequest, db: Session = Depends(get_db)) -> TokenResp
     if decoded.get("type") != "refresh" or not decoded.get("jti"):
         raise AppError("unauthorized", "Invalid or expired token", 401)
     key = refresh_key(str(decoded["jti"]))
-    stored = get_redis().get(key)
+    # Read and delete in one step, so two overlapping requests cannot both use the token.
+    stored = get_redis().getdel(key)
     if stored != decoded.get("sub"):
         raise AppError("unauthorized", "Invalid or expired token", 401)
-    get_redis().delete(key)
     user = db.get(User, decoded["sub"])
     if user is None or not user.is_active:
         raise AppError("unauthorized", "Invalid or expired token", 401)
+    if decoded.get("pwv") != password_version(user.password_hash):
+        raise AppError("unauthorized", "Password changed. Sign in again", 401)
     return _issue_tokens(user)
 
 

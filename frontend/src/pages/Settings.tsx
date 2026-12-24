@@ -3,7 +3,7 @@ import { api, type User } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 
 export function SettingsPage() {
-  const { user, refreshUser, logout } = useAuth();
+  const { user, login, refreshUser, logout } = useAuth();
   const [fullName, setFullName] = useState(user?.full_name ?? "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -32,9 +32,11 @@ export function SettingsPage() {
         method: "POST",
         body: { current_password: currentPassword, new_password: newPassword },
       });
+      // The change signs out every session, so start a new one here.
+      if (user) await login(user.email, newPassword);
       setCurrentPassword("");
       setNewPassword("");
-      setMessage("Password updated.");
+      setMessage("Password updated. Other devices must sign in again.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Password change failed");
     }
