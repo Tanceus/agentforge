@@ -48,3 +48,19 @@ def test_queue_outage_is_retryable(client, monkeypatch):
     )
     assert replayed.status_code == 200
     assert replayed.json()["status"] == "queued"
+
+
+def test_login_limit_ignores_forged_forwarded_for(client, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "trust_proxy", True)
+    monkeypatch.setattr(settings, "login_rate_limit_per_minute", 3)
+    # nginx appends the real client address, so only the last entry can be trusted.
+    statuses = [
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": f"guess{index}@example.com", "password": "wrong-password"},
+            headers={"X-Forwarded-For": f"9.9.9.{index}, 203.0.113.7"},
+        ).status_code
+        for index in range(5)
+    ]
+    assert statuses == [401, 401, 401, 429, 429]
