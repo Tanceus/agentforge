@@ -107,7 +107,7 @@ export function SettingsPage() {
         <p>
           Interactive reference: <a href="/docs">/docs</a>
         </p>
-        <p className="fine">Readiness: <a href="/ready">/ready</a>. Metrics: <a href="/metrics">/metrics</a>.</p>
+        <p className="fine">Readiness: <a href="/ready">/ready</a>.</p>
         <button className="button ghost" type="button" onClick={() => void logout()}>
           Log out
         </button>
