@@ -68,4 +68,7 @@ jobs:
       - run: docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
       - run: python3 scripts/verify_prod.py --env-file .env.production --restart
       - if: failure()
-        run: docker compose --env-file .env.production -f docker-compose.prod.yml logs --tail 50
+        run: |
+          sudo ss -lntup '( sport = :80 or sport = :443 )'
+          docker ps -a
+          docker compose --env-file .env.production -f docker-compose.prod.yml logs --tail 50
