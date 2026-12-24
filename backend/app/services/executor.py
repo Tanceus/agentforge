@@ -115,6 +115,8 @@ def execute_agent(db: Session, task: Task, agent: Agent, token: str) -> dict[str
     require_allowed_llm(provider_name, model)
     llm = get_llm(provider_name)
     enabled = [tool for tool in (agent.tools or []) if tool in ALLOWED_TOOLS]
+    if not settings.http_tool_enabled:
+        enabled = [tool for tool in enabled if tool != "http_request"]
     user_text = user_text_from_input(task.input if isinstance(task.input, dict) else {})
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": f"{PLATFORM_PREAMBLE}\n\n{agent.system_prompt}"},

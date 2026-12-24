@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     trust_proxy: bool = False
     max_request_bytes: int = 1_000_000
     worker_metrics_port: int = 9100
+    http_tool_enabled: bool = True
     http_tool_timeout_seconds: float = 10.0
     http_tool_max_bytes: int = 200_000
     max_agent_steps: int = 8

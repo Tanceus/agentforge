@@ -36,6 +36,11 @@ def _check_llm(provider: str | None, model: str | None) -> None:
         raise AppError("llm_not_allowed", str(exc), 403) from exc
 
 
+def _check_tools(tools: list[str]) -> None:
+    if "http_request" in tools and not get_settings().http_tool_enabled:
+        raise AppError("tool_disabled", "The http_request tool is turned off on this server", 403)
+
+
 @router.get("", response_model=Page[AgentOut])
 def list_agents(
     q: str | None = None,
@@ -66,6 +71,7 @@ def create_agent(payload: AgentCreate, user: User = Depends(get_current_user), d
     _limit(user)
     provider = _provider_for(user, payload.provider)
     _check_llm(provider, payload.model)
+    _check_tools(payload.tools)
     agent = Agent(
         owner_id=user.id,
         name=payload.name.strip(),
@@ -103,6 +109,7 @@ def update_agent(
     changes = payload.model_dump(exclude_unset=True)
     if "provider" in changes:
         changes["provider"] = _provider_for(user, changes["provider"])
+    _check_tools(changes.get("tools", []))
     if changes.keys() & {"provider", "model"}:
         _check_llm(changes.get("provider", agent.provider), changes.get("model", agent.model))
     for field, value in changes.items():

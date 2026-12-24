@@ -179,6 +179,11 @@ def main() -> None:
         status, answer, _ = site.call(method, target, body, token)
         check(f"demo user cannot {name}", status == 403, f"{status} {answer['error']['message']}")
 
+    if env.get("HTTP_TOOL_ENABLED", "false").strip() != "true":
+        web_agent = {"name": "x", "system_prompt": "x", "tools": ["http_request"]}
+        status, answer, _ = site.call("POST", "/api/v1/agents", web_agent, token)
+        check("http_request is off", status == 403, f"{status} {answer['error']['message']}")
+
     check_rate_limits(address)
 
     if args.restart:

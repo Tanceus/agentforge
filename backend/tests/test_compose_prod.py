@@ -82,3 +82,8 @@ def test_example_file_covers_every_setting_and_holds_no_secrets():
 
 def test_registration_is_closed_unless_opened():
     assert SERVICES["api"]["environment"]["REGISTRATION_ENABLED"] == "${REGISTRATION_ENABLED:-false}"
+
+
+def test_http_tool_is_off_unless_turned_on():
+    for name in ("api", "worker"):
+        assert SERVICES[name]["environment"]["HTTP_TOOL_ENABLED"] == "${HTTP_TOOL_ENABLED:-false}", name
