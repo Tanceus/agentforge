@@ -30,7 +30,7 @@ Prometheus scrapes `api:8000/metrics` and `worker:9100/metrics`. Grafana is at p
 
 ## Task stuck in running
 
-The worker holds a lease for the agent's timeout. If the process dies, `lease_expires_at` passes and another loop sets the task back to `queued` without counting a failed attempt. If the same worker is alive but wedged, restart it. The old claim token will no longer match, so the stale execution stops instead of overwriting the new one.
+The worker holds a lease for the agent's timeout. If the process dies, `lease_expires_at` passes and another loop sets the task back to `queued` and counts one attempt. If no retries are left, the task is dead-lettered instead, so a task that always crashes or stalls its worker cannot loop forever. If the same worker is alive but wedged, restart it. The old claim token will no longer match, so the stale execution stops instead of overwriting the new one.
 
 ## Task failed immediately
 

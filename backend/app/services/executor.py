@@ -71,7 +71,8 @@ def _refresh_owner(db: Session, task_id: str, token: str, attempt_started: datet
         raise LostLeaseError()
     lease = as_utc(task.lease_expires_at)
     if lease and lease < utcnow():
-        raise LostLeaseError()
+        # Still ours, so the last step outlasted the lease. Retry it as a timeout, which uses an attempt.
+        raise TransientError("Task exceeded its timeout")
     agent = db.get(Agent, task.agent_id)
     timeout = agent.timeout_seconds if agent else 60
     if (utcnow() - attempt_started).total_seconds() > timeout:

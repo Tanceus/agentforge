@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.constants import DELAYED_KEY, QUEUE_KEY, TERMINAL_TASK_STATUSES, event_channel, queue_marker
 from app.errors import AppError
-from app.metrics import queue_depth
+from app.metrics import dead_letters_total, queue_depth, tasks_total
 from app.models import Agent, DeadLetter, Task
 from app.redis_client import get_redis
 from app.services.activity import record_activity
@@ -218,7 +218,12 @@ def fail_task(db: Session, task: Task, reason: str, dead_letter: bool) -> Task:
     task.lease_expires_at = None
     task.worker_id = None
     db.commit()
-    if dead_letter:
+    return _record_failure(db, task)
+
+
+def _record_failure(db: Session, task: Task) -> Task:
+    """Store the dead letter, event, and activity for a task already saved as failed."""
+    if task.dead_letter:
         db.add(
             DeadLetter(
                 task_id=task.id,
@@ -242,7 +247,7 @@ def fail_task(db: Session, task: Task, reason: str, dead_letter: bool) -> Task:
         task.error or "Task failed",
         agent_id=task.agent_id,
         task_id=task.id,
-        details={"dead_letter": dead_letter, "attempt": task.attempt},
+        details={"dead_letter": task.dead_letter, "attempt": task.attempt},
     )
     return task
 
@@ -371,8 +376,21 @@ def recover_expired_leases() -> int:
                         db, task.owner_id, "task.cancelled", reason, agent_id=task.agent_id, task_id=task.id
                     )
                 continue
+            # Count the lost run, so a task that always crashes or stalls its worker cannot loop forever.
+            attempt = task.attempt + 1
+            if attempt > task.max_retries:
+                reason = "Worker lease expired and no retries are left"
+                if _release_expired(
+                    db, task, now, status="failed", error=reason, attempt=attempt, dead_letter=True, finished_at=now
+                ):
+                    _record_failure(db, task)
+                    tasks_total.labels(status="failed").inc()
+                    dead_letters_total.inc()
+                continue
             reason = "Recovered after the worker lease expired"
-            if not _release_expired(db, task, now, status="queued", error=reason, scheduled_at=now):
+            if not _release_expired(
+                db, task, now, status="queued", error=reason, attempt=attempt, scheduled_at=now
+            ):
                 continue
             try:
                 enqueue_now(task.id)
