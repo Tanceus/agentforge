@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import yaml
@@ -25,3 +26,16 @@ def test_databases_are_on_an_internal_network_only():
     assert COMPOSE["networks"]["data"]["internal"] is True
     for name in ("postgres", "redis"):
         assert SERVICES[name]["networks"] == ["data"], name
+
+
+def test_application_runs_in_production_mode():
+    for name in ("api", "worker"):
+        assert SERVICES[name]["environment"]["ENVIRONMENT"] == "production", name
+
+
+def test_required_values_have_no_default():
+    for name in ("SITE_ADDRESS", "JWT_SECRET", "POSTGRES_PASSWORD", "GRAFANA_ADMIN_PASSWORD"):
+        uses = re.findall(rf"\$\{{{name}([^}}]*)\}}", TEXT)
+        assert uses, name
+        # ":?" makes Compose stop when the value is missing or empty.
+        assert all(use.startswith(":?") for use in uses), name

@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -68,6 +69,8 @@ def validate_runtime_settings(settings: Settings) -> None:
     if settings.environment == "production":
         if settings.jwt_secret in WEAK_SECRETS or len(settings.jwt_secret) < 32:
             raise RuntimeError("JWT_SECRET must be a unique value of at least 32 characters in production")
+        if (make_url(settings.database_url).password or "") in {"", "agentforge"}:
+            raise RuntimeError("DATABASE_URL must contain a database password that is not the default in production")
         if settings.seed_demo and settings.demo_user_password == "DemoPass123!":
             raise RuntimeError("Refusing to seed default demo passwords when ENVIRONMENT=production")
 
