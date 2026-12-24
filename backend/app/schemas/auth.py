@@ -35,6 +35,7 @@ class UserOut(ORMModel):
     full_name: str
     role: str
     is_active: bool
+    is_demo: bool
     created_at: datetime
 
 

@@ -24,7 +24,7 @@ AGENT_STATUSES = ("draft", "active", "paused")
 
 
 def _limit(user: User) -> None:
-    enforce_rate_limit(user.id, "api", get_settings().rate_limit_per_minute)
+    enforce_rate_limit(user.rate_identity, "api", get_settings().rate_limit_per_minute)
 
 
 def system_status() -> SystemStatus:

@@ -62,44 +62,50 @@ export function SettingsPage() {
             <dd>{user?.role}</dd>
           </div>
         </dl>
-        <form className="stack-form" onSubmit={saveProfile}>
-          <label>
-            Name
-            <input value={fullName} onChange={(event) => setFullName(event.target.value)} required />
-          </label>
-          <button className="button" type="submit">
-            Save profile
-          </button>
-        </form>
+        {user?.is_demo ? (
+          <p className="fine">Everyone shares the demo account, so its profile and password cannot be changed.</p>
+        ) : (
+          <form className="stack-form" onSubmit={saveProfile}>
+            <label>
+              Name
+              <input value={fullName} onChange={(event) => setFullName(event.target.value)} required />
+            </label>
+            <button className="button" type="submit">
+              Save profile
+            </button>
+          </form>
+        )}
       </section>
-      <section className="panel">
-        <h2>Password</h2>
-        <form className="stack-form" onSubmit={savePassword}>
-          <label>
-            Current password
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-              required
-            />
-          </label>
-          <label>
-            New password
-            <input
-              type="password"
-              value={newPassword}
-              minLength={8}
-              maxLength={72}
-              onChange={(event) => setNewPassword(event.target.value)}
-              required
-            />
-          </label>
-          <button className="button secondary" type="submit">
-            Change password
-          </button>
-        </form>
-      </section>
+      {user?.is_demo ? null : (
+        <section className="panel">
+          <h2>Password</h2>
+          <form className="stack-form" onSubmit={savePassword}>
+            <label>
+              Current password
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                required
+              />
+            </label>
+            <label>
+              New password
+              <input
+                type="password"
+                value={newPassword}
+                minLength={8}
+                maxLength={72}
+                onChange={(event) => setNewPassword(event.target.value)}
+                required
+              />
+            </label>
+            <button className="button secondary" type="submit">
+              Change password
+            </button>
+          </form>
+        </section>
+      )}
       {message ? <p className="success">{message}</p> : null}
       {error ? <p className="form-error">{error}</p> : null}
       <section className="panel">
@@ -107,7 +113,7 @@ export function SettingsPage() {
         <p>
           Interactive reference: <a href="/docs">/docs</a>
         </p>
-        <p className="fine">Readiness: <a href="/ready">/ready</a>. Metrics: <a href="/metrics">/metrics</a>.</p>
+        <p className="fine">Readiness: <a href="/ready">/ready</a>.</p>
         <button className="button ghost" type="button" onClick={() => void logout()}>
           Log out
         </button>

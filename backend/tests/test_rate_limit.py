@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from app.config import get_settings
 from tests.conftest import auth_header, create_agent, register
 
@@ -5,6 +7,8 @@ from tests.conftest import auth_header, create_agent, register
 def test_task_creation_is_rate_limited(client, monkeypatch):
     token = register(client)["access_token"]
     agent = create_agent(client, token)
+    # Limits reset every clock minute, so stop the clock.
+    monkeypatch.setattr("app.security.rate_limit.time", SimpleNamespace(time=lambda: 1_800_000_000.0))
     monkeypatch.setattr(get_settings(), "task_rate_limit_per_minute", 2)
     headers = auth_header(token)
     statuses = []
@@ -53,6 +57,7 @@ def test_queue_outage_is_retryable(client, monkeypatch):
 def test_login_limit_ignores_forged_forwarded_for(client, monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "trust_proxy", True)
+    monkeypatch.setattr("app.security.rate_limit.time", SimpleNamespace(time=lambda: 1_800_000_000.0))
     monkeypatch.setattr(settings, "login_rate_limit_per_minute", 3)
     # nginx appends the real client address, so only the last entry can be trusted.
     statuses = [
@@ -64,3 +69,21 @@ def test_login_limit_ignores_forged_forwarded_for(client, monkeypatch):
         for index in range(5)
     ]
     assert statuses == [401, 401, 401, 429, 429]
+
+
+def test_two_visitors_have_separate_login_limits(client, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "trust_proxy", True)
+    # Limits reset every clock minute, so stop the clock.
+    monkeypatch.setattr("app.security.rate_limit.time", SimpleNamespace(time=lambda: 1_800_000_000.0))
+    monkeypatch.setattr(settings, "login_rate_limit_per_minute", 2)
+
+    def login(address, index):
+        return client.post(
+            "/api/v1/auth/login",
+            json={"email": f"{address}-{index}@example.com", "password": "wrong-password"},
+            headers={"X-Forwarded-For": address},
+        ).status_code
+
+    assert [login("203.0.113.7", index) for index in range(3)] == [401, 401, 429]
+    assert login("203.0.113.8", 0) == 401

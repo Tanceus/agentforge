@@ -1,11 +1,11 @@
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models import Agent, Task, User
-from app.security.passwords import hash_password
+from app.security.passwords import hash_password, verify_password
 from app.services.activity import record_activity
 
 logger = logging.getLogger(__name__)
@@ -32,30 +32,59 @@ def _ensure_user(db, email: str, password: str, full_name: str, role: str) -> Us
     return user
 
 
+def _ensure_production_demo(db) -> User:
+    settings = get_settings()
+    email = settings.demo_user_email.lower()
+    user = db.scalar(select(User).where(User.email == email))
+    if user is not None and not user.is_demo:
+        raise RuntimeError("DEMO_USER_EMAIL already belongs to a registered account")
+    if user is None:
+        user = User(email=email, full_name="Demo Operator", role="user", is_demo=True)
+        db.add(user)
+    user.is_active = True
+    if user.password_hash is None or not verify_password(settings.demo_user_password, user.password_hash):
+        user.password_hash = hash_password(settings.demo_user_password)
+    # Only the configured account may be active, for example after DEMO_USER_EMAIL changes.
+    db.execute(update(User).where(User.is_demo, User.email != email).values(is_active=False))
+    db.commit()
+    return user
+
+
 def seed() -> None:
     settings = get_settings()
-    if not settings.seed_demo:
-        return
-    if settings.environment == "production":
-        logger.warning("skipping demo seed because ENVIRONMENT=production")
+    production = settings.environment == "production"
+    if not production and not settings.seed_demo:
         return
     db = SessionLocal()
     try:
-        demo = _ensure_user(
-            db,
-            settings.demo_user_email,
-            settings.demo_user_password,
-            "Demo Operator",
-            "user",
+        if production and not settings.demo_mode:
+            # The password is public, so an earlier demo account must stop working.
+            db.execute(update(User).where(User.is_demo).values(is_active=False))
+            db.commit()
+            logger.info("demo account is off")
+            return
+        if production:
+            demo = _ensure_production_demo(db)
+        else:
+            demo = _ensure_user(
+                db,
+                settings.demo_user_email,
+                settings.demo_user_password,
+                "Demo Operator",
+                "user",
+            )
+            _ensure_user(
+                db,
+                settings.admin_user_email,
+                settings.admin_user_password,
+                "Platform Admin",
+                "admin",
+            )
+        agent = db.scalar(
+            select(Agent).where(
+                Agent.owner_id == demo.id, Agent.name == DEMO_AGENT_NAME, Agent.status != "archived"
+            )
         )
-        _ensure_user(
-            db,
-            settings.admin_user_email,
-            settings.admin_user_password,
-            "Platform Admin",
-            "admin",
-        )
-        agent = db.scalar(select(Agent).where(Agent.owner_id == demo.id, Agent.name == DEMO_AGENT_NAME))
         if agent is None:
             agent = Agent(
                 owner_id=demo.id,
@@ -92,8 +121,9 @@ def seed() -> None:
                 DEMO_IDEMPOTENCY_KEY,
                 "Urgent billing login",
             )
-            process_available()
-            logger.info("seeded demo user, agent, and completed execution")
+            if not production:
+                process_available()
+            logger.info("seeded demo user, agent, and first execution")
         else:
             logger.info("demo data already present")
     finally:

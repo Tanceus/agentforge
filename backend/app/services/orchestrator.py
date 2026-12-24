@@ -18,6 +18,7 @@ from app.errors import AppError
 from app.metrics import dead_letters_total, queue_depth, tasks_total
 from app.models import Agent, DeadLetter, Task
 from app.redis_client import get_redis
+from app.security.rate_limit import enforce_daily_task_cap
 from app.services.activity import record_activity
 from app.timeutils import as_utc, utcnow
 
@@ -150,6 +151,7 @@ def create_task(
                 ) from exc
         return existing, False
 
+    enforce_daily_task_cap(owner_id)
     text = build_input_text(payload)
     task = Task(
         agent_id=agent.id,
@@ -286,6 +288,7 @@ def schedule_retry(db: Session, task: Task, reason: str) -> Task:
 def manual_retry(db: Session, task: Task) -> Task:
     if task.status != "failed":
         raise AppError("invalid_state", "Only failed tasks can be retried", 409)
+    enforce_daily_task_cap(task.owner_id)
     now = utcnow()
     task.status = "queued"
     task.dead_letter = False

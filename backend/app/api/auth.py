@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.constants import refresh_key
 from app.database import get_db
-from app.deps import get_current_user
+from app.deps import forbid_demo, get_current_user
 from app.errors import AppError
 from app.models import User
 from app.redis_client import get_redis
@@ -42,6 +42,8 @@ def _issue_tokens(user: User) -> TokenResponse:
 def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
     settings = get_settings()
     enforce_rate_limit(client_ip(request), "register-ip", settings.login_rate_limit_per_minute)
+    if not settings.registration_enabled:
+        raise AppError("registration_closed", "Registration is closed on this server", 403)
     email = payload.email.lower()
     existing = db.scalar(select(User).where(User.email == email))
     if existing:
@@ -63,7 +65,10 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
     settings = get_settings()
     email = payload.email.lower()
-    enforce_rate_limit(email, "login", settings.login_rate_limit_per_minute)
+    # One visitor must not be able to lock everyone else out of the shared demo account.
+    shared = settings.demo_mode and email == settings.demo_user_email.lower()
+    identity = f"{email}:{client_ip(request)}" if shared else email
+    enforce_rate_limit(identity, "login", settings.login_rate_limit_per_minute)
     enforce_rate_limit(client_ip(request), "login-ip", settings.login_rate_limit_per_minute)
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
@@ -100,13 +105,14 @@ def logout(payload: RefreshRequest) -> Response:
 
 @router.get("/me", response_model=UserOut)
 def me(user: User = Depends(get_current_user)) -> User:
-    enforce_rate_limit(user.id, "api", get_settings().rate_limit_per_minute)
+    enforce_rate_limit(user.rate_identity, "api", get_settings().rate_limit_per_minute)
     return user
 
 
 @router.patch("/me", response_model=UserOut)
 def update_me(payload: ProfileUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
-    enforce_rate_limit(user.id, "api", get_settings().rate_limit_per_minute)
+    enforce_rate_limit(user.rate_identity, "api", get_settings().rate_limit_per_minute)
+    forbid_demo(user, "change its profile")
     user.full_name = payload.full_name.strip()
     db.commit()
     db.refresh(user)
@@ -119,7 +125,8 @@ def change_password(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    enforce_rate_limit(user.id, "api", get_settings().rate_limit_per_minute)
+    enforce_rate_limit(user.rate_identity, "api", get_settings().rate_limit_per_minute)
+    forbid_demo(user, "change its password")
     if not verify_password(payload.current_password, user.password_hash):
         raise AppError("unauthorized", "Current password is incorrect", 401)
     user.password_hash = hash_password(payload.new_password)

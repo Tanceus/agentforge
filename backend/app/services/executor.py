@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.constants import ALLOWED_TOOLS
 from app.errors import CancelledError, LostLeaseError, PermanentError, TransientError
-from app.integrations.llm import LLMDecision, get_llm, user_text_from_input
+from app.integrations.llm import LLMDecision, get_llm, user_text_from_input, require_allowed_llm
 from app.integrations.tools import ToolContext, run_tool
 from app.models import Agent, Task, TaskStep
 from app.timeutils import as_utc, utcnow
@@ -109,9 +109,14 @@ def execute_agent(db: Session, task: Task, agent: Agent, token: str) -> dict[str
 
     settings = get_settings()
     provider_name = agent.provider or settings.llm_provider
+    if agent.owner.is_demo and provider_name != "mock":
+        raise PermanentError("The demo account can use only the mock provider")
     model = agent.model or settings.llm_model
+    require_allowed_llm(provider_name, model)
     llm = get_llm(provider_name)
     enabled = [tool for tool in (agent.tools or []) if tool in ALLOWED_TOOLS]
+    if not settings.http_tool_enabled:
+        enabled = [tool for tool in enabled if tool != "http_request"]
     user_text = user_text_from_input(task.input if isinstance(task.input, dict) else {})
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": f"{PLATFORM_PREAMBLE}\n\n{agent.system_prompt}"},

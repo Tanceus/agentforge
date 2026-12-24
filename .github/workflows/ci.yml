@@ -52,3 +52,23 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker compose config --quiet
       - run: docker compose build
+
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create throwaway secrets
+        run: |
+          echo "SITE_ADDRESS=agentforge.localhost" > .env.production
+          echo "DEMO_MODE=true" >> .env.production
+          for name in JWT_SECRET POSTGRES_PASSWORD GRAFANA_ADMIN_PASSWORD DEMO_USER_PASSWORD; do
+            echo "$name=$(openssl rand -hex 32)" >> .env.production
+          done
+      - run: docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+      - run: python3 scripts/verify_prod.py --env-file .env.production --restart
+      - if: failure()
+        run: |
+          sudo ss -lntup '( sport = :80 or sport = :443 )'
+          docker ps -a
+          docker compose --env-file .env.production -f docker-compose.prod.yml logs --tail 50

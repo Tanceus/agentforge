@@ -248,6 +248,7 @@ class OpenAICompatibleLLM:
         payload = {
             "model": model or settings.llm_model,
             "temperature": 0,
+            "max_tokens": settings.llm_max_tokens,
             "messages": messages,
             "tools": [TOOL_SCHEMAS[name] for name in tools if name in TOOL_SCHEMAS],
             "tool_choice": "auto",
@@ -295,6 +296,17 @@ class OpenAICompatibleLLM:
         if not isinstance(content, str):
             content = json.dumps(content)
         return LLMDecision(content=content[:8000])
+
+
+def require_allowed_llm(provider: str | None, model: str | None) -> None:
+    """Only the mock is free. Any other provider needs the server switch and a listed model."""
+    settings = get_settings()
+    if (provider or settings.llm_provider) == "mock":
+        return
+    if not settings.llm_openai_enabled:
+        raise PermanentError("The openai provider is turned off on this server")
+    if (model or settings.llm_model) not in settings.llm_allowed_model_set:
+        raise PermanentError("This model is not on the server's allowlist")
 
 
 def get_llm(provider: str | None) -> MockLLM | OpenAICompatibleLLM:

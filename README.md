@@ -97,7 +97,7 @@ Interactive schemas are at `/docs`. Send `Authorization: Bearer <access_token>` 
 | GET | `/api/v1/records` | Stored tool records |
 | GET | `/api/v1/dead-letters` | Unresolved dead letters |
 | GET | `/api/v1/admin/overview` | Admin counts only |
-| GET | `/health`, `/ready`, `/metrics` | Process, dependencies, Prometheus |
+| GET | `/health`, `/ready`, `/metrics` | Process, dependencies, Prometheus. nginx does not serve `/metrics` |
 
 Task statuses are `pending`, `queued`, `running`, `completed`, `failed`, and `cancelled`.
 
@@ -125,11 +125,14 @@ Repeating that key returns the same task and sets `Idempotency-Replayed: true`.
 backend/             FastAPI app, worker, Alembic migration, Pytest suite
 frontend/            React dashboard
 monitoring/          Prometheus scrape config and Grafana provisioning
-scripts/             verify_http.py for a running API
+scripts/             Checks for a running development or production stack
 docs/                README screenshot
 .github/workflows/   CI
+deploy/              Caddy configuration for production
 docker-compose.yml
+docker-compose.prod.yml
 .env.example
+.env.production.example
 RUNBOOK.md           Operations and troubleshooting
 LICENSE
 ```
@@ -157,7 +160,7 @@ Grafana's local login is `admin` / `admin` unless `GRAFANA_ADMIN_PASSWORD` is se
 
 ### Demo login
 
-These accounts exist only when `SEED_DEMO=true` and `ENVIRONMENT` is not `production`. Production never seeds them, and refuses to start if seeding is on with the default demo password. They are public sample credentials, not personal accounts.
+These accounts exist only when `SEED_DEMO=true` and `ENVIRONMENT` is not `production`. Production never creates them. It has its own restricted demo account, described under [Deploy](#deploy). They are public sample credentials, not personal accounts.
 
 | Role | Email | Password |
 | --- | --- | --- |
@@ -174,7 +177,7 @@ The mock provider trims the message, classifies urgency, branches to `priority` 
 
 ### Use a real model
 
-The default `mock` provider follows fixed rules and needs no API key. To use an OpenAI-compatible API, set `LLM_API_KEY` and choose `openai` as the agent's provider, or set `LLM_PROVIDER=openai` for agents that do not choose one. The seeded agent always uses the mock.
+The default `mock` provider follows fixed rules and needs no API key. To use an OpenAI-compatible API, set `LLM_API_KEY` and `LLM_OPENAI_ENABLED=true`, list your model in `LLM_ALLOWED_MODELS`, and choose `openai` as the agent's provider, or set `LLM_PROVIDER=openai` for agents that do not choose one. The seeded agent always uses the mock.
 
 ### Configuration
 
@@ -182,7 +185,7 @@ Compose supplies local defaults, including a development-only JWT secret. To ove
 
 | Variable | Purpose |
 | --- | --- |
-| `ENVIRONMENT` | `development`, `test`, or `production`. Any other value stops startup. Production rejects a weak `JWT_SECRET` and the default demo password. |
+| `ENVIRONMENT` | `development`, `test`, or `production`. Any other value stops startup. Production rejects a weak `JWT_SECRET` and default database or demo passwords. |
 | `LOG_LEVEL` | Python log level. Application logs are JSON on stdout. Uvicorn and Alembic write their own startup messages as plain text. |
 | `DATABASE_URL` | SQLAlchemy URL. Compose uses PostgreSQL. |
 | `REDIS_URL` | Queue, cache, rate limits, and refresh tokens. |
@@ -195,18 +198,59 @@ Compose supplies local defaults, including a development-only JWT secret. To ove
 | `LLM_BASE_URL` | OpenAI-compatible base URL. |
 | `LLM_MODEL` | Default model name when an agent does not set one. |
 | `LLM_TIMEOUT_SECONDS` | Provider request timeout. |
+| `LLM_OPENAI_ENABLED` | Allows the `openai` provider. Default `false`. |
+| `LLM_ALLOWED_MODELS` | Comma-separated models that the `openai` provider may use. |
+| `LLM_MAX_TOKENS` | Output limit for each model call, sent as `max_tokens`. Default 1000. |
 | `CORS_ORIGINS` | Comma-separated browser origins. |
 | `RATE_LIMIT_PER_MINUTE` | Authenticated API limit per user. |
 | `TASK_RATE_LIMIT_PER_MINUTE` | Task-create limit per user. |
 | `LOGIN_RATE_LIMIT_PER_MINUTE` | Login and registration limit. |
+| `DAILY_TASKS_PER_USER` / `DAILY_TASKS_TOTAL` | Tasks per UTC day, including manual retries. Defaults 100 and 500. 0 turns a cap off. |
 | `RETRY_BASE_SECONDS` | Base delay for exponential backoff. |
 | `RETRY_MAX_SECONDS` | Cap for that delay. |
+| `REGISTRATION_ENABLED` | Lets visitors create accounts. Default `true`, but `false` in the production Compose file. |
+| `HTTP_TOOL_ENABLED` | Lets agents use `http_request`. Default `true`, but `false` in the production Compose file. |
 | `SEED_DEMO` | Seed the demo users, agent, and one completed task. |
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | Demo operator. |
 | `ADMIN_USER_EMAIL` / `ADMIN_USER_PASSWORD` | Demo admin. |
-| `TRUST_PROXY` | Use the last `X-Forwarded-For` entry, which the proxy adds, as the client IP. Compose sets this on the API because nginx is the proxy. |
+| `TRUST_PROXY` | Use the last `X-Forwarded-For` entry, which nginx sets, as the client IP. Compose sets this on the API because nginx is the proxy. |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Postgres image settings. |
 | `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` | Grafana local admin. |
+
+## Deploy
+
+`docker-compose.prod.yml` runs the whole stack on one server. Caddy gets the HTTPS certificate and is the only service with public ports (80 and 443).
+
+1. Point a domain at the server with an `A` record. Do not add an `AAAA` record: Docker hides IPv6 visitors' addresses, so they would share one rate limit.
+2. Copy `.env.production.example` to `.env.production` and fill it in. Create each secret with `openssl rand -hex 32`. Compose refuses to start if a required value is missing.
+3. Start it:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+To try it on your own computer, set `SITE_ADDRESS=agentforge.localhost`. The browser will warn about Caddy's local certificate.
+
+**Demo account:** `DEMO_MODE=true` creates one shared account, and no admin. It cannot change its password or profile, and its agents use only the mock provider. Setting `DEMO_MODE=false` and restarting the stack with the command above disables the account.
+
+**Registration** is closed unless you set `REGISTRATION_ENABLED=true`. New accounts do not have the demo restrictions.
+
+**`http_request`** is off unless you set `HTTP_TOOL_ENABLED=true`. When it is on, any account can send requests to public sites from your server.
+
+**Grafana** has no public port. On the server, find its address, then open a tunnel from your computer and visit http://localhost:3001:
+
+```bash
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' agentforge-prod-grafana-1
+ssh -L 3001:GRAFANA_ADDRESS:3000 you@your-server
+```
+
+The Postgres and Grafana passwords take effect only when their volumes are first created. Editing `.env.production` later does not change them.
+
+**Check it** with demo mode on. This runs a task, tries the forbidden actions, and tests rate limits. With `--restart` it also restarts every container and confirms that the data survived:
+
+```bash
+python scripts/verify_prod.py --env-file .env.production --restart
+```
 
 ## Tests
 
@@ -249,12 +293,13 @@ Set `AGENTFORGE_BASE_URL` if the API is not on `http://localhost:8002`.
 
 Run on 24 December 2026 on Windows with Python 3.13 and Node.js 22:
 
-- Backend: 90 passed, split into three parallel pytest runs
-- Frontend: 17 passed, and the production build completed
+- Backend: 141 passed, split into four parallel pytest runs
+- Frontend: 19 passed, and the production build completed
 - `python scripts/verify_http.py` exited 0 against the Compose stack with PostgreSQL, Redis, and nginx. It checks a full task run, an idempotent replay, the event stream, user isolation, and a blocked metadata address
+- `python scripts/verify_prod.py --restart` passed all 21 checks against the production stack, started from empty volumes at `agentforge.localhost`
 - `npm audit --omit=dev` reported no vulnerabilities
 
-CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build, and the Docker image builds. It does not start the stack.
+CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build, and the Docker image builds. It also starts the production stack without a real domain and runs `scripts/verify_prod.py`.
 
 ## Trade-offs
 
@@ -278,10 +323,11 @@ CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build,
 
 - **Repeated tool calls:** a retry can send the same `http_request` POST twice. `store_record` saves a second record if a real model words the data differently on the retry.
 - **DNS timing gap:** a public hostname could change its address between the SSRF check and the request.
-- **Local setup only:** Compose uses public default passwords, has no TLS, and runs Redis without a password. Postgres (5434) and Redis (6381) are published on localhost only, but the other ports are open to your network.
-- **Direct API access:** Compose trusts `X-Forwarded-For`, so a client that reaches port 8002 without nginx can fake its address. Do not expose that port to untrusted clients.
+- **Development setup:** `docker-compose.yml` is for local use only. It uses public default passwords, has no TLS, and runs Redis without a password. Postgres (5434) and Redis (6381) are published on localhost only, but the other ports are open to your network.
+- **Direct API access:** the development Compose file trusts `X-Forwarded-For`, so a client that reaches port 8002 without nginx can fake its address. Do not expose that port to untrusted clients.
 - **Model support:** the OpenAI-compatible client is tested only with a fake HTTP transport, never a live provider.
-- **Test coverage:** backend tests use SQLite and fakeredis. Frontend tests use a mocked API. No automated test covers the full stack in CI.
+- **Test coverage:** backend tests use SQLite and fakeredis. Frontend tests use a mocked API. In CI, only `verify_prod.py` covers the full stack.
+- **Public demo:** demo visitors see and can change each other's data, and nothing deletes it automatically. There are no automatic backups.
 - **Performance:** no load tests have been run, and the worker has been tested only as a single process.
 - **Live updates:** each event stream closes after about 120 seconds. The dashboard reconnects until the task finishes.
 - **Development dependencies:** five `npm audit` findings remain, two of them critical. They need major upgrades of Vitest and jsdom and are not part of the production build.

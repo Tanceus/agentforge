@@ -111,6 +111,7 @@ export type User = {
   full_name: string;
   role: string;
   is_active: boolean;
+  is_demo: boolean;
   created_at: string;
 };
 

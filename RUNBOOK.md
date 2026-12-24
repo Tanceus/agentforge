@@ -54,6 +54,17 @@ Creating a task with the same owner and idempotency key returns the existing row
 - Refresh tokens are one-time, and a password change revokes all of them. If a refresh fails, sign in again.
 - `429` includes `Retry-After: 60`. Task creation has a tighter limit than general API calls.
 
+## Production stack
+
+Add `--env-file .env.production -f docker-compose.prod.yml` to the `docker compose` commands here. Grafana and the databases have no published ports. See [Deploy](README.md#deploy).
+
+- Caddy fails with `port is already allocated` or `address already in use`: another program has port 80 or 443. Stop it, then recreate Caddy with `up -d --force-recreate caddy`. A plain `up -d` can start it without a network.
+- `403 llm_not_allowed`: the `openai` provider is off, or the model is not in `LLM_ALLOWED_MODELS`.
+- `403 demo_restricted`: the shared demo account tried something it may not do.
+- `403 registration_closed`: `REGISTRATION_ENABLED` is off.
+- `403 tool_disabled`: `HTTP_TOOL_ENABLED` is off.
+- `429 daily_limit`: a daily task cap is used up. It resets at midnight UTC.
+
 ## Database or Redis is down
 
 - Readiness goes `503`.
