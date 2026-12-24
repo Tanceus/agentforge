@@ -45,7 +45,7 @@ Retries use exponential backoff from `RETRY_BASE_SECONDS` up to `RETRY_MAX_SECON
 
 ## Duplicate work
 
-Creating a task with the same owner and idempotency key returns the existing row and sets `Idempotency-Replayed: true`. The database unique constraint is the source of truth. A second queue copy of the same task id does not run the tools twice, because the claim is conditional on status. A retried or recovered task does run its tools again from the first step, so `store_record` can save a second record.
+Creating a task with the same owner and idempotency key returns the existing row and sets `Idempotency-Replayed: true`. The database unique constraint is the source of truth. A second queue copy of the same task id does not run the tools twice, because the claim is conditional on status. A retried or recovered task does run its tools again from the first step. A repeated `store_record` call with the same data returns the record already saved, but an `http_request` POST is sent again.
 
 ## Authentication failures
 
@@ -57,7 +57,7 @@ Creating a task with the same owner and idempotency key returns the existing row
 ## Database or Redis is down
 
 - Readiness goes `503`.
-- When Redis is down, login, registration, and every signed-in route return `503`, because the rate limiter needs Redis. Token refresh returns `500`, and the dashboard then signs the user out. Only `/health` and other public pages still answer.
+- When Redis is down, login, registration, and every signed-in route return `503`, because the rate limiter needs Redis. Token refresh and logout also return `503`. The dashboard keeps the session and offers a retry. Only `/health` and other public pages still answer.
 - If Redis fails between the rate-limit check and the queue push, task creation returns `503` and the row stays `pending`. Retry the same idempotency key after Redis recovers, or wait for the worker to queue it.
 - The worker waits during startup until the `users` table exists, so it can boot before the API finishes migrations and then retry.
 

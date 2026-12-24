@@ -1,13 +1,17 @@
 """Allowlisted tools. Model output is validated here and never executed as code."""
 
+import hashlib
 import json
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urljoin
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError, field_validator
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -51,6 +55,8 @@ class ToolContext:
     owner_id: str
     agent_id: str
     task_id: str
+    # How often this attempt has stored each payload. A retry starts again from zero.
+    store_calls: Counter[str] = field(default_factory=Counter)
 
 
 class TextTransformArgs(BaseModel):
@@ -231,20 +237,43 @@ def run_branch(args: BranchArgs) -> dict[str, Any]:
     return {"branch": "then" if matched else "else", "value": value, "op": args.op}
 
 
+def _store_call_key(args: StoreArgs, ctx: ToolContext) -> str:
+    """Name a call by its content and its place among identical calls in this attempt.
+
+    A retry repeats the same keys. Two real calls differ in content or in the count.
+    """
+    content = json.dumps([args.collection, args.data], sort_keys=True)
+    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    ctx.store_calls[digest] += 1
+    return f"{digest}:{ctx.store_calls[digest]}"
+
+
 def run_store(args: StoreArgs, ctx: ToolContext) -> dict[str, Any]:
     if _depth(args.data) > 8 or _json_size(args.data) > 100_000:
         raise PermanentToolError("Record payload is too large")
-    record = StoredRecord(
-        owner_id=ctx.owner_id,
-        agent_id=ctx.agent_id,
-        task_id=ctx.task_id,
-        collection=args.collection,
-        data=args.data,
-    )
-    ctx.db.add(record)
-    ctx.db.commit()
-    ctx.db.refresh(record)
-    return {"collection": args.collection, "record_id": record.id, "stored": True}
+    call_key = _store_call_key(args, ctx)
+    saved = select(StoredRecord.id).where(StoredRecord.task_id == ctx.task_id, StoredRecord.call_key == call_key)
+    record_id = ctx.db.scalar(saved)
+    if record_id is None:
+        record = StoredRecord(
+            owner_id=ctx.owner_id,
+            agent_id=ctx.agent_id,
+            task_id=ctx.task_id,
+            call_key=call_key,
+            collection=args.collection,
+            data=args.data,
+        )
+        try:
+            ctx.db.add(record)
+            ctx.db.commit()
+            record_id = record.id
+        except IntegrityError:
+            # Another worker saved this call after the check above. The unique index decides.
+            ctx.db.rollback()
+            record_id = ctx.db.scalar(saved)
+            if record_id is None:
+                raise
+    return {"collection": args.collection, "record_id": record_id, "stored": True}
 
 
 def safe_fetch(

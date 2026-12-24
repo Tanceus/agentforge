@@ -1,4 +1,4 @@
-import { api, getAccessToken, setTokens } from "./client";
+import { api, getAccessToken, getRefreshToken, setTokens } from "./client";
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status });
@@ -36,6 +36,18 @@ describe("session refresh", () => {
     await Promise.all([api("/api/v1/dashboard"), api("/api/v1/agents"), api("/api/v1/tasks")]);
     expect(refreshes()).toBe(1);
     expect(getAccessToken()).toBe("new");
+  });
+
+  it.each([
+    [503, "r1"],
+    [401, null],
+  ])("when the refresh gets a %i, the stored refresh token becomes %s", async (status, expected) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string) => json(path === "/api/v1/auth/refresh" ? status : 401, {})),
+    );
+    await expect(api("/api/v1/agents")).rejects.toMatchObject({ status });
+    expect(getRefreshToken()).toBe(expected);
   });
 
   it("does not refresh after a wrong password at login", async () => {

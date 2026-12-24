@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 
 from app.api.router import api_router
 from app.body_limit import BodySizeLimitMiddleware
@@ -83,6 +84,14 @@ def create_app() -> FastAPI:
             status_code=exc.status_code,
             content={"error": {"code": exc.code, "message": exc.message, "details": exc.details}},
             headers=headers,
+        )
+
+    @app.exception_handler(RedisError)
+    async def redis_error_handler(_request: Request, exc: RedisError) -> JSONResponse:
+        logger.error("redis is unavailable: %s", exc)
+        return JSONResponse(
+            status_code=503,
+            content={"error": {"code": "dependency_unavailable", "message": "Redis is unavailable", "details": None}},
         )
 
     @app.exception_handler(RequestValidationError)

@@ -61,6 +61,8 @@ async function refreshAccessToken(): Promise<boolean> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ refresh_token: refresh }),
   });
+  // The server failed, so the refresh token may still be good. Keep it for a later try.
+  if (response.status >= 500) throw new ApiError(response.status, "unavailable", "The server is unavailable. Try again soon.");
   if (!response.ok) {
     clearTokens();
     return false;
