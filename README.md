@@ -208,6 +208,7 @@ Compose supplies local defaults, including a development-only JWT secret. To ove
 | `DAILY_TASKS_PER_USER` / `DAILY_TASKS_TOTAL` | Tasks per UTC day, including manual retries. Defaults 100 and 500. 0 turns a cap off. |
 | `RETRY_BASE_SECONDS` | Base delay for exponential backoff. |
 | `RETRY_MAX_SECONDS` | Cap for that delay. |
+| `REGISTRATION_ENABLED` | Lets visitors create accounts. Default `true`, but `false` in the production Compose file. |
 | `SEED_DEMO` | Seed the demo users, agent, and one completed task. |
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | Demo operator. |
 | `ADMIN_USER_EMAIL` / `ADMIN_USER_PASSWORD` | Demo admin. |
@@ -230,6 +231,8 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 To try it on your own computer, set `SITE_ADDRESS=agentforge.localhost`. The browser will warn about Caddy's local certificate.
 
 **Demo account:** `DEMO_MODE=true` creates one shared account, and no admin. It cannot change its password or profile, and its agents use only the mock provider. Setting `DEMO_MODE=false` and restarting the stack with the command above disables the account.
+
+**Registration** is closed unless you set `REGISTRATION_ENABLED=true`. New accounts do not have the demo restrictions.
 
 **Grafana** has no public port. On the server, find its address, then open a tunnel from your computer and visit http://localhost:3001:
 
@@ -321,7 +324,7 @@ CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build,
 - **Direct API access:** the development Compose file trusts `X-Forwarded-For`, so a client that reaches port 8002 without nginx can fake its address. Do not expose that port to untrusted clients.
 - **Model support:** the OpenAI-compatible client is tested only with a fake HTTP transport, never a live provider.
 - **Test coverage:** backend tests use SQLite and fakeredis. Frontend tests use a mocked API. In CI, only `verify_prod.py` covers the full stack.
-- **Public demo:** anyone can register, and those accounts do not have the demo account's restrictions. Any account can use `http_request` to send requests to public sites from your server. Demo visitors see and can change each other's data, and nothing deletes it automatically. There are no automatic backups.
+- **Public demo:** any account can use `http_request` to send requests to public sites from your server. Demo visitors see and can change each other's data, and nothing deletes it automatically. There are no automatic backups.
 - **Performance:** no load tests have been run, and the worker has been tested only as a single process.
 - **Live updates:** each event stream closes after about 120 seconds. The dashboard reconnects until the task finishes.
 - **Development dependencies:** five `npm audit` findings remain, two of them critical. They need major upgrades of Vitest and jsdom and are not part of the production build.

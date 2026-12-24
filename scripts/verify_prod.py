@@ -147,6 +147,11 @@ def main() -> None:
     default_admin = {"email": "admin@example.com", "password": "AdminPass123!"}
     check("no default admin account", site.call("POST", "/api/v1/auth/login", default_admin)[0] == 401)
 
+    if env.get("REGISTRATION_ENABLED", "false").strip() != "true":
+        new_user = {"email": "verify@example.com", "password": "password123", "full_name": "Verify"}
+        status, answer, _ = site.call("POST", "/api/v1/auth/register", new_user)
+        check("registration is closed", status == 403, f"{status} {answer['error']['message']}")
+
     agents = site.call("GET", "/api/v1/agents?q=Support+Triage", token=token)[1]["items"]
     agent = f"/api/v1/agents/{agents[0]['id']}"
     text = "Urgent: customer cannot log in to the billing portal"

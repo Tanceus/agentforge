@@ -78,3 +78,7 @@ def test_example_file_covers_every_setting_and_holds_no_secrets():
     assert {name: values[name] for name in secrets} == dict.fromkeys(secrets, "")
     # Anything that opens the server up or costs money starts switched off.
     assert (values["DEMO_MODE"], values["LLM_OPENAI_ENABLED"], values["LLM_PROVIDER"]) == ("false", "false", "mock")
+
+
+def test_registration_is_closed_unless_opened():
+    assert SERVICES["api"]["environment"]["REGISTRATION_ENABLED"] == "${REGISTRATION_ENABLED:-false}"

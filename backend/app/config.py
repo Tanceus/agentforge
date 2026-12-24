@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     retry_max_seconds: float = 60.0
     seed_demo: bool = True
     demo_mode: bool = False
+    registration_enabled: bool = True
     demo_user_email: str = "demo@example.com"
     demo_user_password: str = "DemoPass123!"
     admin_user_email: str = "admin@example.com"

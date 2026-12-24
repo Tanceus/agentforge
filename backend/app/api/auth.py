@@ -42,6 +42,8 @@ def _issue_tokens(user: User) -> TokenResponse:
 def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)) -> TokenResponse:
     settings = get_settings()
     enforce_rate_limit(client_ip(request), "register-ip", settings.login_rate_limit_per_minute)
+    if not settings.registration_enabled:
+        raise AppError("registration_closed", "Registration is closed on this server", 403)
     email = payload.email.lower()
     existing = db.scalar(select(User).where(User.email == email))
     if existing:
