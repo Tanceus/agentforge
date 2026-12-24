@@ -24,6 +24,10 @@ from tests.conftest import auth_header, create_agent, register
         "file:///etc/passwd",
         "http://user:pass@8.8.8.8/",
         "http://instance-data.ec2.internal/",
+        "http://100.100.100.200/latest/meta-data",
+        "http://100.64.0.1/",
+        "http://8.8.8.8:99999/",
+        "http://[::1/",
     ],
 )
 def test_validate_url_rejects_blocked_targets(url):

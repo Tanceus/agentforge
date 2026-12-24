@@ -1,8 +1,8 @@
 """SSRF checks for user-controlled outbound HTTP.
 
 Literal addresses and DNS answers are rejected when they fall in loopback,
-private, link-local, reserved, multicast, or unspecified ranges. Redirects must
-be passed through ``validate_url`` again by the caller.
+private, link-local, shared, reserved, multicast, or unspecified ranges.
+Redirects must be passed through ``validate_url`` again by the caller.
 """
 
 import ipaddress
@@ -32,8 +32,11 @@ def _blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
         return _blocked_ip(mapped)
     if ip.version == 6 and ip == ipaddress.ip_address("fd00:ec2::254"):
         return True
+    # is_global is false for special ranges the other flags miss, such as 100.64.0.0/10,
+    # which includes the Alibaba Cloud metadata address 100.100.100.200.
     return bool(
-        ip.is_private
+        not ip.is_global
+        or ip.is_private
         or ip.is_loopback
         or ip.is_link_local
         or ip.is_reserved
@@ -66,7 +69,11 @@ def validate_url(url: str) -> str:
     """Return the normalized hostname or raise ``SSRFError``."""
     if not url or len(url) > 2000 or "\\" in url:
         raise SSRFError("URL is not allowed")
-    parsed = urlparse(url.strip())
+    try:
+        parsed = urlparse(url.strip())
+        port = parsed.port
+    except ValueError as exc:  # malformed IPv6 host or port
+        raise SSRFError("URL is not allowed") from exc
     if parsed.scheme not in {"http", "https"}:
         raise SSRFError("Only http and https URLs are allowed")
     if parsed.username or parsed.password or "@" in parsed.netloc:
@@ -92,7 +99,7 @@ def validate_url(url: str) -> str:
             raise SSRFError("Address is not allowed")
         return host_l
 
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    port = port or (443 if parsed.scheme == "https" else 80)
     try:
         infos = socket.getaddrinfo(host_l, port, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
