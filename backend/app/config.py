@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -23,10 +23,16 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.openai.com/v1"
     llm_model: str = "gpt-4o-mini"
     llm_timeout_seconds: float = 30.0
+    llm_openai_enabled: bool = False
+    llm_allowed_models: str = "gpt-4o-mini"
+    llm_max_tokens: int = Field(default=1000, ge=1)
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
     rate_limit_per_minute: int = 120
     task_rate_limit_per_minute: int = 30
     login_rate_limit_per_minute: int = 20
+    # Tasks per UTC day. 0 turns a cap off.
+    daily_tasks_per_user: int = Field(default=100, ge=0)
+    daily_tasks_total: int = Field(default=500, ge=0)
     retry_base_seconds: float = 1.0
     retry_max_seconds: float = 60.0
     seed_demo: bool = True
@@ -55,6 +61,10 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     @property
+    def llm_allowed_model_set(self) -> set[str]:
+        return {model.strip() for model in self.llm_allowed_models.split(",") if model.strip()}
+
+    @property
     def refresh_token_seconds(self) -> int:
         return self.refresh_token_days * 24 * 60 * 60
 
@@ -67,6 +77,10 @@ WEAK_SECRETS = {
 
 
 def validate_runtime_settings(settings: Settings) -> None:
+    if settings.llm_provider == "openai" and not settings.llm_openai_enabled:
+        raise RuntimeError("LLM_PROVIDER=openai also needs LLM_OPENAI_ENABLED=true")
+    if settings.llm_openai_enabled and settings.llm_model not in settings.llm_allowed_model_set:
+        raise RuntimeError("LLM_MODEL must be listed in LLM_ALLOWED_MODELS")
     if settings.environment == "production":
         if settings.jwt_secret in WEAK_SECRETS or len(settings.jwt_secret) < 32:
             raise RuntimeError("JWT_SECRET must be a unique value of at least 32 characters in production")

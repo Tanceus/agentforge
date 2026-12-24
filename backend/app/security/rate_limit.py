@@ -7,6 +7,8 @@ from app.constants import rate_key
 from app.errors import AppError
 from app.redis_client import get_redis
 
+DAY_SECONDS = 86_400
+
 
 def enforce_rate_limit(identity: str, scope: str, limit: int) -> None:
     if limit <= 0:
@@ -27,6 +29,34 @@ def enforce_rate_limit(identity: str, scope: str, limit: int) -> None:
             429,
             details={"retry_after_seconds": 60},
         )
+
+
+def _count_today(client, identity: str, seconds_left: int) -> int:
+    key = rate_key("daily-tasks", identity, int(time.time()) // DAY_SECONDS)
+    count = int(client.incr(key))
+    if count == 1:
+        client.expire(key, seconds_left + 60)
+    return count
+
+
+def enforce_daily_task_cap(user_id: str) -> None:
+    """Count one task for the user and for the whole server. Days are in UTC."""
+    settings = get_settings()
+    seconds_left = DAY_SECONDS - int(time.time()) % DAY_SECONDS
+    caps = (
+        (user_id, settings.daily_tasks_per_user, "Your daily task limit is used up"),
+        ("everyone", settings.daily_tasks_total, "This server's daily task limit is used up"),
+    )
+    for identity, cap, message in caps:
+        if cap <= 0:
+            continue
+        try:
+            count = _count_today(get_redis(), identity, seconds_left)
+        except RedisError as exc:
+            raise AppError("dependency_unavailable", "Rate limiter is unavailable", 503) from exc
+        if count > cap:
+            # The user's own cap comes first, so one user cannot use up everyone's by repeating.
+            raise AppError("daily_limit", message, 429, details={"retry_after_seconds": seconds_left})
 
 
 def client_ip(request) -> str:  # type: ignore[no-untyped-def]

@@ -39,3 +39,14 @@ def test_required_values_have_no_default():
         assert uses, name
         # ":?" makes Compose stop when the value is missing or empty.
         assert all(use.startswith(":?") for use in uses), name
+
+
+def test_only_the_worker_gets_the_llm_key():
+    assert {name for name, service in SERVICES.items() if "LLM_API_KEY" in service.get("environment", {})} == {"worker"}
+
+
+def test_api_and_worker_get_the_same_llm_controls():
+    for name in ("LLM_PROVIDER", "LLM_MODEL", "LLM_OPENAI_ENABLED", "LLM_ALLOWED_MODELS", "LLM_MAX_TOKENS"):
+        assert SERVICES["api"]["environment"][name] == SERVICES["worker"]["environment"][name], name
+    assert SERVICES["api"]["environment"]["LLM_OPENAI_ENABLED"] == "${LLM_OPENAI_ENABLED:-false}"
+    assert {"DAILY_TASKS_PER_USER", "DAILY_TASKS_TOTAL"} <= set(SERVICES["api"]["environment"])
