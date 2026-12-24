@@ -40,6 +40,19 @@ type RequestOptions = {
   raw?: boolean;
 };
 
+// A 401 from these routes means bad credentials, not an expired access token.
+const NO_REFRESH = new Set(["login", "register", "refresh", "logout"].map((name) => `/api/v1/auth/${name}`));
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+/** A refresh token works once, so requests that fail together must share one refresh. */
+function refreshOnce(): Promise<boolean> {
+  refreshInFlight ??= refreshAccessToken().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
 async function refreshAccessToken(): Promise<boolean> {
   const refresh = getRefreshToken();
   if (!refresh) return false;
@@ -68,8 +81,8 @@ export async function apiFetch(path: string, options: RequestOptions = {}, retry
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     signal: options.signal,
   });
-  if (response.status === 401 && retry && !path.startsWith("/api/v1/auth/")) {
-    const refreshed = await refreshAccessToken();
+  if (response.status === 401 && retry && !NO_REFRESH.has(path)) {
+    const refreshed = await refreshOnce();
     if (refreshed) return apiFetch(path, options, false);
   }
   return response;
