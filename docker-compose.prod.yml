@@ -17,13 +17,17 @@ services:
       - "443:443"
       - "443:443/udp"
     networks:
-      - edge
+      edge:
+        ipv4_address: 172.30.250.2
     depends_on:
       - frontend
 
   frontend:
     build:
       context: ./frontend
+    environment:
+      # Caddy's fixed address on the edge network.
+      TRUSTED_PROXY: 172.30.250.2
     networks:
       - edge
       - app
@@ -134,6 +138,11 @@ services:
 
 networks:
   edge:
+    ipam:
+      config:
+        # Other containers get addresses from ip_range, so none can take Caddy's.
+        - subnet: 172.30.250.0/24
+          ip_range: 172.30.250.128/25
   app:
   # No route to the internet. Only the API and the worker can reach the databases.
   data:
