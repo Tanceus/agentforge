@@ -6,7 +6,7 @@ import time
 import urllib.error
 import urllib.request
 
-BASE = os.environ.get("AGENTFORGE_BASE_URL", "http://localhost:8000")
+BASE = os.environ.get("AGENTFORGE_BASE_URL", "http://localhost:8002")
 
 
 def request(method: str, path: str, body: dict | None = None, token: str | None = None, headers: dict | None = None):
