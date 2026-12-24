@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 import { useAuth } from "./auth/AuthContext";
 import { Layout } from "./components/Layout";
-import { LoadingState } from "./components/States";
+import { ErrorState, LoadingState } from "./components/States";
 import { AgentDetailPage } from "./pages/AgentDetail";
 import { AgentFormPage } from "./pages/AgentForm";
 import { AgentsPage } from "./pages/Agents";
@@ -13,8 +13,9 @@ import { Register } from "./pages/Register";
 import { SettingsPage } from "./pages/Settings";
 
 function RequireAuth() {
-  const { user, loading } = useAuth();
+  const { user, loading, error, retry } = useAuth();
   if (loading) return <LoadingState label="Checking session" />;
+  if (!user && error) return <ErrorState message={error} onRetry={retry} />;
   if (!user) return <Navigate to="/login" replace />;
   return <Layout />;
 }

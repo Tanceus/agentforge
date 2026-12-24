@@ -72,6 +72,20 @@ describe("routing", () => {
     expect(await screen.findByRole("heading", { name: "Support Triage" })).toBeInTheDocument();
   });
 
+  it("keeps the session when the API is down on page load, and recovers on retry", async () => {
+    setTokens("a", "r");
+    const working = fetch;
+    const outage = { error: { code: "dependency_unavailable", message: "Redis is unavailable" } };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(outage), { status: 503 })));
+    open("/agents/a1");
+    expect(await screen.findByText("Redis is unavailable")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+
+    vi.stubGlobal("fetch", working);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Support Triage" })).toBeInTheDocument();
+  });
+
   it("goes to the dashboard after login", async () => {
     open("/login");
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: user.email } });

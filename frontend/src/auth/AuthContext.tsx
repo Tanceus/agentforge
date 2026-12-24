@@ -1,9 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, clearTokens, getAccessToken, setTokens, type TokenResponse, type User } from "../api/client";
+import { api, ApiError, clearTokens, getAccessToken, setTokens, type TokenResponse, type User } from "../api/client";
 
 type AuthState = {
   user: User | null;
   loading: boolean;
+  error: string | null;
+  retry: () => void;
   login: (email: string, password: string) => Promise<void>;
   register: (fullName: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -20,26 +22,37 @@ function storeSession(payload: TokenResponse): User {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   async function refreshUser() {
     const me = await api<User>("/api/v1/auth/me");
     setUser(me);
   }
 
-  useEffect(() => {
+  function loadSession() {
+    setError(null);
     if (!getAccessToken()) {
       setLoading(false);
       return;
     }
+    setLoading(true);
     refreshUser()
-      .catch(() => clearTokens())
+      .catch((cause: unknown) => {
+        // Only a 401 means the session is over. An outage must not sign the user out.
+        if (cause instanceof ApiError && cause.status === 401) clearTokens();
+        else setError(cause instanceof Error ? cause.message : "Could not check your session");
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }
+
+  useEffect(loadSession, []);
 
   const value = useMemo<AuthState>(
     () => ({
       user,
       loading,
+      error,
+      retry: loadSession,
       refreshUser,
       async login(email, password) {
         const payload = await api<TokenResponse>("/api/v1/auth/login", {
@@ -67,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [user, loading],
+    [user, loading, error],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
