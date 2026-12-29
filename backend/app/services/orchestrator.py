@@ -23,6 +23,8 @@ from app.services.activity import record_activity
 from app.timeutils import as_utc, utcnow
 
 logger = logging.getLogger(__name__)
+RECONCILE_KEY = "agentforge:reconcile"
+RECONCILE_SECONDS = 5
 
 
 def build_input_text(data: dict) -> str:
@@ -320,31 +322,53 @@ def manual_retry(db: Session, task: Task, demo_visitor: str | None = None) -> Ta
     return task
 
 
+def reconcile_if_due() -> int:
+    """Look for tasks missing from Redis, at most once every few seconds across all workers.
+
+    The timer is in Redis, so a Redis restart that loses the queue also makes the next check due at once.
+    """
+    if not get_redis().set(RECONCILE_KEY, "1", nx=True, ex=RECONCILE_SECONDS):
+        return 0
+    return reconcile_queued_tasks()
+
+
 def reconcile_queued_tasks() -> int:
-    """Requeue durable tasks that never reached Redis or whose marker expired."""
-    db_session = None
+    """Requeue saved tasks that never reached Redis, or that Redis has lost."""
     from app.database import SessionLocal
 
+    client = get_redis()
+    # Read Redis first. A task queued after this is protected by its marker instead.
+    in_queue = set(client.lrange(QUEUE_KEY, 0, -1))
+    delayed = set(client.zrange(DELAYED_KEY, 0, -1))
     db_session = SessionLocal()
     moved = 0
     try:
         now = utcnow()
-        tasks = db_session.scalars(
-            select(Task).where(Task.status.in_(["pending", "queued"]), Task.cancel_requested.is_(False))
+        # Only the columns this needs: a long queue would otherwise load every task's input each time.
+        waiting = db_session.execute(
+            select(Task.id, Task.status, Task.scheduled_at)
+            .where(Task.status.in_(["pending", "queued"]), Task.cancel_requested.is_(False))
+            .order_by(Task.created_at)
         ).all()
-        for task in tasks:
-            scheduled = as_utc(task.scheduled_at)
+        for task_id, status, scheduled_at in waiting:
+            if task_id in in_queue:
+                continue
+            scheduled = as_utc(scheduled_at)
             try:
-                if task.status == "queued" and scheduled and scheduled > now:
-                    schedule_task(task.id, scheduled.timestamp())
+                if status == "queued" and scheduled and scheduled > now:
+                    if task_id not in delayed:
+                        schedule_task(task_id, scheduled.timestamp())
                     continue
-                if task.status == "pending":
+                if status == "pending":
+                    task = db_session.get(Task, task_id)
+                    if task is None:
+                        continue
                     _queue_pending(db_session, task)
                 else:
-                    enqueue_now(task.id)
+                    enqueue_now(task_id)
                 moved += 1
             except RedisError:
-                logger.exception("reconcile failed for task %s", task.id)
+                logger.exception("reconcile failed for task %s", task_id)
         return moved
     finally:
         db_session.close()
