@@ -1,0 +1,474 @@
+{
+ "date": "2026-12-29",
+ "model": "gemini-3.5-flash-lite",
+ "completed": 7,
+ "completed_with_expected_tools": 7,
+ "tasks": 10,
+ "requests": 18,
+ "requests_before_this_run": 3,
+ "results": [
+  {
+   "task": "Classify urgent",
+   "input": "Classify the urgency of this message: 'Critical outage, nobody can log in.'",
+   "status": "completed",
+   "expected_tools": [
+    "text_transform"
+   ],
+   "tools_used": [
+    "text_transform"
+   ],
+   "used_expected_tools": true,
+   "answer": "The message has been classified as **high** urgency.",
+   "error": null,
+   "steps": [
+    {
+     "name": "text_transform",
+     "status": "completed",
+     "input": {
+      "operation": "classify_urgency",
+      "text": "Critical outage, nobody can log in."
+     },
+     "output": {
+      "operation": "classify_urgency",
+      "result": "high",
+      "text_preview": "Critical outage, nobody can log in."
+     },
+     "error": null
+    },
+    {
+     "name": "final",
+     "status": "completed",
+     "input": {
+      "model": "gemini-3.5-flash-lite"
+     },
+     "output": {
+      "content": "The message has been classified as **high** urgency."
+     },
+     "error": null
+    }
+   ],
+   "records": [],
+   "requests": 2,
+   "request_statuses": [
+    200,
+    200
+   ]
+  },
+  {
+   "task": "Classify normal",
+   "input": "Classify the urgency of this message: 'How do I change my avatar?'",
+   "status": "completed",
+   "expected_tools": [
+    "text_transform"
+   ],
+   "tools_used": [
+    "text_transform"
+   ],
+   "used_expected_tools": true,
+   "answer": "The message has been classified as normal urgency.",
+   "error": null,
+   "steps": [
+    {
+     "name": "text_transform",
+     "status": "completed",
+     "input": {
+      "operation": "classify_urgency",
+      "text": "How do I change my avatar?"
+     },
+     "output": {
+      "operation": "classify_urgency",
+      "result": "normal",
+      "text_preview": "How do I change my avatar?"
+     },
+     "error": null
+    },
+    {
+     "name": "final",
+     "status": "completed",
+     "input": {
+      "model": "gemini-3.5-flash-lite"
+     },
+     "output": {
+      "content": "The message has been classified as normal urgency."
+     },
+     "error": null
+    }
+   ],
+   "records": [],
+   "requests": 2,
+   "request_statuses": [
+    200,
+    200
+   ]
+  },
+  {
+   "task": "Count words",
+   "input": "Use a tool to count the words in: 'The quick brown fox jumps over the lazy dog'",
+   "status": "completed",
+   "expected_tools": [
+    "text_transform"
+   ],
+   "tools_used": [
+    "text_transform"
+   ],
+   "used_expected_tools": true,
+   "answer": "The sentence contains 9 words.",
+   "error": null,
+   "steps": [
+    {
+     "name": "text_transform",
+     "status": "completed",
+     "input": {
+      "text": "The quick brown fox jumps over the lazy dog",
+      "operation": "word_count"
+     },
+     "output": {
+      "operation": "word_count",
+      "result": 9,
+      "text_preview": "The quick brown fox jumps over the lazy dog"
+     },
+     "error": null
+    },
+    {
+     "name": "final",
+     "status": "completed",
+     "input": {
+      "model": "gemini-3.5-flash-lite"
+     },
+     "output": {
+      "content": "The sentence contains 9 words."
+     },
+     "error": null
+    }
+   ],
+   "records": [],
+   "requests": 2,
+   "request_statuses": [
+    200,
+    200
+   ]
+  },
+  {
+   "task": "Make a slug",
+   "input": "Use a tool to turn this title into a slug: 'Ten Tips for Better Sleep!'",
+   "status": "completed",
+   "expected_tools": [
+    "text_transform"
+   ],
+   "tools_used": [
+    "text_transform"
+   ],
+   "used_expected_tools": true,
+   "answer": "The title has been successfully slugged to \"ten-tips-for-better-sleep\".",
+   "error": null,
+   "steps": [
+    {
+     "name": "text_transform",
+     "status": "completed",
+     "input": {
+      "operation": "slugify",
+      "text": "Ten Tips for Better Sleep!"
+     },
+     "output": {
+      "operation": "slugify",
+      "result": "ten-tips-for-better-sleep",
+      "text_preview": "Ten Tips for Better Sleep!"
+     },
+     "error": null
+    },
+    {
+     "name": "final",
+     "status": "completed",
+     "input": {
+      "model": "gemini-3.5-flash-lite"
+     },
+     "output": {
+      "content": "The title has been successfully slugged to \"ten-tips-for-better-sleep\"."
+     },
+     "error": null
+    }
+   ],
+   "records": [],
+   "requests": 2,
+   "request_statuses": [
+    200,
+    200
+   ]
+  },
+  {
+   "task": "Keywords",
+   "input": "Extract keywords from: 'Refund requested because the blue jacket arrived with a broken zipper'",
+   "status": "failed",
+   "expected_tools": [
+    "text_transform"
+   ],
+   "tools_used": [
+    "text_transform"
+   ],
+   "used_expected_tools": true,
+   "answer": null,
+   "error": "Invalid arguments for text_transform",
+   "steps": [
+    {
+     "name": "text_transform",
+     "status": "failed",
+     "input": {
+      "operation": "keyword_limit",
+      "text": "Refund requested because the blue jacket arrived with a broken zipper",
+      "keyword_limit": 5
+     },
+     "output": null,
+     "error": "Invalid arguments for text_transform"
+    }
+   ],
+   "records": [],
+   "requests": 1,
+   "request_statuses": [
+    200
+   ]
+  },
+  {
+   "task": "Compare numbers",
+   "input": "Use the branch tool: is 42 greater than 17? Return 'yes' or 'no'.",
+   "status": "failed",
+   "expected_tools": [
+    "branch"
+   ],
+   "tools_used": [
+    "branch"
+   ],
+   "used_expected_tools": true,
+   "answer": null,
+   "error": "Invalid arguments for branch",
+   "steps": [
+    {
+     "name": "branch",
+     "status": "failed",
+     "input": {
+      "op": ">",
+      "right": 17,
+      "then_value": "yes",
+      "else_value": "no",
+      "left": 42
+     },
+     "output": null,
+     "error": "Invalid arguments for branch"
+    }
+   ],
+   "records": [],
+   "requests": 1,
+   "request_statuses": [
+    200
+   ]
+  },
+  {
+   "task": "Save a contact",
+   "input": "Store a record in the collection 'contacts' with name 'Ada Example' and city 'London'.",
+   "status": "completed",
+   "expected_tools": [
+    "store_record"
+   ],
+   "tools_used": [
+    "store_record"
+   ],
+   "used_expected_tools": true,
+   "answer": "The record for Ada Example from London has been successfully stored in the 'contacts' collection.",
+   "error": null,
+   "steps": [
+    {
+     "name": "store_record",
+     "status": "completed",
+     "input": {
+      "collection": "contacts",
+      "data": {
+       "name": "Ada Example",
+       "city": "London"
+      }
+     },
+     "output": {
+      "collection": "contacts",
+      "record_id": "dd84ed44-05d5-408e-b827-2c83ce043fec",
+      "stored": true
+     },
+     "error": null
+    },
+    {
+     "name": "final",
+     "status": "completed",
+     "input": {
+      "model": "gemini-3.5-flash-lite"
+     },
+     "output": {
+      "content": "The record for Ada Example from London has been successfully stored in the 'contacts' collection."
+     },
+     "error": null
+    }
+   ],
+   "records": [
+    {
+     "name": "Ada Example",
+     "city": "London"
+    }
+   ],
+   "requests": 2,
+   "request_statuses": [
+    200,
+    200
+   ]
+  },
+  {
+   "task": "Triage and save",
+   "input": "Classify the urgency of 'Urgent: payment failed twice', use branch to choose 'priority' if it is high or 'standard' if not, then store the text and the choice in the collection 'triage'.",
+   "status": "failed",
+   "expected_tools": [
+    "text_transform",
+    "branch",
+    "store_record"
+   ],
+   "tools_used": [
+    "text_transform",
+    "branch"
+   ],
+   "used_expected_tools": false,
+   "answer": null,
+   "error": "Invalid arguments for branch",
+   "steps": [
+    {
+     "name": "text_transform",
+     "status": "completed",
+     "input": {
+      "operation": "classify_urgency",
+      "text": "Urgent: payment failed twice"
+     },
+     "output": {
+      "operation": "classify_urgency",
+      "result": "high",
+      "text_preview": "Urgent: payment failed twice"
+     },
+     "error": null
+    },
+    {
+     "name": "branch",
+     "status": "failed",
+     "input": {
+      "op": "==",
+      "then_value": "priority",
+      "left": "high",
+      "else_value": "standard",
+      "right": "high"
+     },
+     "output": null,
+     "error": "Invalid arguments for branch"
+    }
+   ],
+   "records": [],
+   "requests": 2,
+   "request_statuses": [
+    200,
+    200
+   ]
+  },
+  {
+   "task": "Two records",
+   "input": "Store two separate records in the collection 'fruit': one with name 'apple', one with name 'pear'.",
+   "status": "completed",
+   "expected_tools": [
+    "store_record"
+   ],
+   "tools_used": [
+    "store_record",
+    "store_record"
+   ],
+   "used_expected_tools": true,
+   "answer": "Successfully stored the records for 'apple' and 'pear' in the 'fruit' collection.",
+   "error": null,
+   "steps": [
+    {
+     "name": "store_record",
+     "status": "completed",
+     "input": {
+      "collection": "fruit",
+      "data": {
+       "name": "apple"
+      }
+     },
+     "output": {
+      "collection": "fruit",
+      "record_id": "fab33a7a-3c82-4477-b402-00017a9090a2",
+      "stored": true
+     },
+     "error": null
+    },
+    {
+     "name": "store_record",
+     "status": "completed",
+     "input": {
+      "data": {
+       "name": "pear"
+      },
+      "collection": "fruit"
+     },
+     "output": {
+      "collection": "fruit",
+      "record_id": "c1c1a340-3d2c-4e56-818f-a3bafb30a72b",
+      "stored": true
+     },
+     "error": null
+    },
+    {
+     "name": "final",
+     "status": "completed",
+     "input": {
+      "model": "gemini-3.5-flash-lite"
+     },
+     "output": {
+      "content": "Successfully stored the records for 'apple' and 'pear' in the 'fruit' collection."
+     },
+     "error": null
+    }
+   ],
+   "records": [
+    {
+     "name": "pear"
+    },
+    {
+     "name": "apple"
+    }
+   ],
+   "requests": 3,
+   "request_statuses": [
+    200,
+    200,
+    200
+   ]
+  },
+  {
+   "task": "No tool needed",
+   "input": "Reply with only the word 'ready'. Do not use any tool.",
+   "status": "completed",
+   "expected_tools": [],
+   "tools_used": [],
+   "used_expected_tools": true,
+   "answer": "ready",
+   "error": null,
+   "steps": [
+    {
+     "name": "final",
+     "status": "completed",
+     "input": {
+      "model": "gemini-3.5-flash-lite"
+     },
+     "output": {
+      "content": "ready"
+     },
+     "error": null
+    }
+   ],
+   "records": [],
+   "requests": 1,
+   "request_statuses": [
+    200
+   ]
+  }
+ ]
+}
