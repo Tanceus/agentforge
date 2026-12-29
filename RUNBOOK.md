@@ -25,8 +25,8 @@ Prometheus scrapes `api:8000/metrics` and `worker:9100/metrics`. Grafana is at p
 
 1. Confirm the worker container is running and can reach Redis and PostgreSQL.
 2. Check `agentforge_queue_depth` and `LLEN agentforge:queue` in Redis.
-3. The worker promotes due retries from the `agentforge:delayed` sorted set and reconciles orphaned `pending` / `queued` rows. A crashed worker should be restarted with `docker compose restart worker`; the next loop requeues expired leases.
-4. If Redis lost the queue entry but the row is still `queued`, the reconciler pushes it again. Duplicate queue entries are safe: the claim update allows only one worker to own the row.
+3. The worker promotes due retries from the `agentforge:delayed` sorted set and, every 5 seconds, looks for `pending` / `queued` rows that are missing from Redis. All workers share that check, through the key `agentforge:reconcile`. A crashed worker should be restarted with `docker compose restart worker`; the next loop requeues expired leases.
+4. If Redis lost the queue entry but the row is still `queued`, the reconciler pushes it again. Duplicate queue entries are safe: the claim update allows only one worker to own the row, and it never takes a `running` task. Only lease recovery does that, so every lost run uses an attempt.
 
 ## Task stuck in running
 
@@ -42,6 +42,22 @@ Open the execution in the dashboard or `GET /api/v1/tasks/{id}`.
 - `Simulated transient LLM failure`: the task input set `simulate_transient_failures`. That hook is ignored when `ENVIRONMENT=production`.
 
 Retries use exponential backoff from `RETRY_BASE_SECONDS` up to `RETRY_MAX_SECONDS`. When `attempt` exceeds `max_retries`, the task is marked `failed`, `dead_letter=true`, and a row is added to `dead_letters`. `POST /api/v1/tasks/{id}/retry` clears that state and queues the same task again.
+
+- `LLM provider rejected the request (400)`: the provider did not accept the request. Check the model name and that the model supports tools.
+
+## Load and crash tests
+
+These use their own Compose project, `agentforge-loadtest`, with its own volumes and ports. They delete all data in that project and nothing else.
+
+```bash
+docker compose -f docker-compose.loadtest.yml up -d --build --scale worker=0
+python scripts/task_checker.py --self-test
+python scripts/load_test.py --label mine
+python scripts/crash_test.py --label mine
+docker compose -f docker-compose.loadtest.yml down -v
+```
+
+Run the scripts with the backend's Python environment. The full load test takes about 30 minutes, and the crash test about 6. `MOCK_LLM_DELAY_SECONDS` slows the mock model for these tests. Production refuses to start if it is set.
 
 ## Duplicate work
 
