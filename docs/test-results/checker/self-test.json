@@ -58,6 +58,22 @@
    "passed": true
   },
   {
+   "case": "a second start that used no attempt",
+   "expected": [
+    "uncounted_attempt"
+   ],
+   "reported": {
+    "uncounted_attempt": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "second start removed",
+   "expected": [],
+   "reported": {},
+   "passed": true
+  },
+  {
    "case": "duplicate record",
    "expected": [
     "duplicate_records",
