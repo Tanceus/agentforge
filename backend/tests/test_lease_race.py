@@ -78,7 +78,7 @@ def test_expired_task_with_cancel_request_is_cancelled(client, db):
 
 
 def test_a_stale_queue_entry_cannot_restart_a_crashed_task_for_free(client, db):
-    """Found by scripts/crash_test.py: a task killed twice had only one attempt counted."""
+    """Only recovery counts a lost run, so nothing else may restart an expired task."""
     token = register(client)["access_token"]
     agent = create_agent(client, token, max_retries=2)
     task_id = client.post(

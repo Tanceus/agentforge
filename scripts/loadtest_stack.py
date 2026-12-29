@@ -91,6 +91,7 @@ def reset(db: psycopg.Connection) -> None:
     db.execute("TRUNCATE loadtest_audit, dead_letters, stored_records, activity, task_steps, tasks, agents, users")
     db.execute("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
     cache().flushdb()
+    cache().save()  # Otherwise a killed Redis would come back with the queue of an earlier run.
 
 
 class Client:
@@ -161,8 +162,9 @@ def spread(values: list[float]) -> dict[str, float]:
     return {"median": round(statistics.median(ordered), 3), "p95": round(p95, 3), "max": round(ordered[-1], 3)}
 
 
-def machine() -> dict:
+def machine(app_commit: str | None = None) -> dict:
     """What the numbers were measured on. Names no other project on this computer."""
+    head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     cpu = platform.processor()
     if platform.system() == "Windows":
         out = subprocess.run(["powershell", "-NoProfile", "-Command",
@@ -181,7 +183,7 @@ def machine() -> dict:
         "docker_memory_gb": round(info["memory"] / 2**30, 1),
         "other_containers_running": sum(not name.startswith(PROJECT) for name in names),
         "images": ["postgres:16-alpine", "redis:7-alpine", "python:3.12-slim"],
-        "commit": subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip(),
+        "commit": app_commit or head,
         "app_code_changed_since_commit": bool(subprocess.run(["git", "status", "--porcelain", "backend/app"], cwd=ROOT,
                                                              capture_output=True, text=True).stdout.strip()),
         "date": time.strftime("%Y-%m-%d"),

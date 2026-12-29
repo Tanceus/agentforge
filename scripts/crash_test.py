@@ -16,10 +16,14 @@ from loadtest_stack import (
 )  # fmt: skip
 from task_checker import check, problems
 
+# A dead worker's task still says "running" until its lease expires. So a claim counts only if this container
+# made it after it last started. Otherwise a second kill of the same worker would seem to hit a task again.
 RUNNING_ON = """
 SELECT t.id, t.worker_id, t.attempt, (SELECT count(*) FROM task_steps s WHERE s.task_id = t.id)
-FROM tasks t WHERE t.status = 'running' AND %s::inet = (
-    SELECT worker FROM loadtest_audit a WHERE a.task_id = t.id AND a.new_status = 'running' ORDER BY a.id DESC LIMIT 1)
+FROM tasks t JOIN LATERAL (
+    SELECT worker, at FROM loadtest_audit a WHERE a.task_id = t.id AND a.new_status = 'running' ORDER BY a.id DESC LIMIT 1
+) claim ON true
+WHERE t.status = 'running' AND claim.worker = %s::inet AND claim.at > %s::timestamptz
 """
 
 
@@ -33,8 +37,9 @@ def kill_one(db, started: float) -> dict | None:
     where = address(name)
     if not where:
         return None
+    since = docker("inspect", "-f", "{{.State.StartedAt}}", name)
     deadline = time.time() + 5
-    while not (task := db.execute(RUNNING_ON, [where]).fetchone()):
+    while not (task := db.execute(RUNNING_ON, [where, since]).fetchone()):
         if time.time() > deadline:
             return None
         time.sleep(0.02)
@@ -111,7 +116,7 @@ def run(count: int, kills: int, delay: float, limit: float, seed: int) -> dict:
         "statuses": statuses,
         "records": db.execute("SELECT count(*) FROM stored_records").fetchone()[0],
         "tasks_recovered": recovered,
-        "kills_confirmed_mid_task": len(confirmed),
+        "kills_confirmed_mid_task": len({kill["claim"] for kill in confirmed}),
         "kills_after_the_task_finished": missed,
         "redis_restart": redis_restart,
         "problems": problems(check(db, accepted, {recorder})),
@@ -127,9 +132,10 @@ def main() -> None:
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--delay", type=float, default=0.25, help="seconds each mock model call takes")
     parser.add_argument("--limit", type=float, default=300, help="seconds after the last kill before a run counts as stuck")
+    parser.add_argument("--app-commit", help="the commit the image was built from, if it is not the current one")
     args = parser.parse_args()
     folder, failed = f"crash-{args.label}", 0
-    save(folder, "machine", machine())
+    save(folder, "machine", machine(args.app_commit))
     for number in range(1, args.rounds + 1):
         result = run(args.tasks, args.kills, args.delay, args.limit, seed=number)
         save(folder, f"run-{number}", result)

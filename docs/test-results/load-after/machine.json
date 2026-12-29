@@ -10,7 +10,7 @@
   "redis:7-alpine",
   "python:3.12-slim"
  ],
- "commit": "6fb1b24",
+ "commit": "1c97d3c",
  "app_code_changed_since_commit": false,
  "date": "2026-12-29"
 }
