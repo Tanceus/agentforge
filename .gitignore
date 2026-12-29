@@ -27,3 +27,6 @@ prometheus-data/
 .idea/
 .vscode/
 *.egg-info/
+
+# Personal notes
+private/

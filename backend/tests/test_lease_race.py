@@ -75,3 +75,20 @@ def test_expired_task_with_cancel_request_is_cancelled(client, db):
     assert detail["finished_at"] is not None
     activity = client.get("/api/v1/activity", headers=auth_header(token)).json()["items"]
     assert "task.cancelled" in [item["event_type"] for item in activity]
+
+
+def test_a_stale_queue_entry_cannot_restart_a_crashed_task_for_free(client, db):
+    """Only recovery counts a lost run, so nothing else may restart an expired task."""
+    token = register(client)["access_token"]
+    agent = create_agent(client, token, max_retries=2)
+    task_id = client.post(
+        f"/api/v1/agents/{agent['id']}/tasks", json={"input": {"text": "x"}}, headers=auth_header(token)
+    ).json()["id"]
+    for lost_runs in (1, 2):
+        # A worker took the task and died. A second copy of its id is still in the queue.
+        _write(db, task_id, status="running", worker_id="dead", lease_expires_at=utcnow() - timedelta(seconds=1))
+        assert orchestrator.claim_task(db, task_id) is None
+        assert orchestrator.recover_expired_leases() == 1
+        db.expire_all()
+        assert (db.get(Task, task_id).status, db.get(Task, task_id).attempt) == ("queued", lost_runs)
+    assert orchestrator.claim_task(db, task_id) is not None

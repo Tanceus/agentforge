@@ -1,13 +1,14 @@
 """LLM providers. The mock provider is deterministic and makes no network calls."""
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 from app.config import get_settings
-from app.constants import ALLOWED_TOOLS
+from app.constants import ALLOWED_TOOLS, BRANCH_OPERATORS, TEXT_OPERATIONS
 from app.errors import PermanentError, TransientError
 
 TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -37,7 +38,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "operation": {"type": "string"},
+                    "operation": {"type": "string", "enum": list(TEXT_OPERATIONS)},
                     "text": {"type": "string"},
                     "max_length": {"type": "integer"},
                     "keyword_limit": {"type": "integer"},
@@ -56,7 +57,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "type": "object",
                 "properties": {
                     "left": {},
-                    "op": {"type": "string"},
+                    "op": {"type": "string", "enum": list(BRANCH_OPERATORS)},
                     "right": {},
                     "then_value": {},
                     "else_value": {},
@@ -90,6 +91,8 @@ class LLMDecision:
     tool_name: str | None = None
     arguments: dict[str, Any] | None = None
     tool_call_id: str | None = None
+    # The call exactly as the model sent it. Gemini refuses the next request without its signature.
+    raw_tool_call: dict[str, Any] | None = None
 
     @property
     def is_final(self) -> bool:
@@ -136,6 +139,8 @@ class MockLLM:
     ) -> LLMDecision:
         settings = get_settings()
         if settings.environment != "production":
+            if settings.mock_llm_delay_seconds:
+                time.sleep(settings.mock_llm_delay_seconds)
             failures = raw_input.get("simulate_transient_failures") or 0
             try:
                 failures = int(failures)
@@ -291,7 +296,13 @@ class OpenAICompatibleLLM:
                 raise PermanentError("LLM returned invalid tool arguments") from exc
             if not isinstance(arguments, dict):
                 raise PermanentError("Tool arguments must be an object")
-            return LLMDecision(tool_name=name, arguments=arguments, tool_call_id=str(call.get("id") or "call_1"))
+            call_id = str(call.get("id") or "call_1")
+            return LLMDecision(
+                tool_name=name,
+                arguments=arguments,
+                tool_call_id=call_id,
+                raw_tool_call={**call, "id": call_id},
+            )
         content = message.get("content") or ""
         if not isinstance(content, str):
             content = json.dumps(content)

@@ -1,0 +1,78 @@
+# Only for scripts/real_model_test.py, which sends a few tasks to a real model. This can cost money.
+# The key comes from .env. Never run `docker compose config` on this file, because that prints it.
+name: agentforge-realmodel
+
+x-backend: &backend
+  image: agentforge-realmodel-backend
+  build:
+    context: ./backend
+
+x-settings: &settings
+  ENVIRONMENT: test
+  LOG_LEVEL: INFO
+  DATABASE_URL: postgresql+psycopg://realmodel:realmodel-only@postgres:5432/agentforge_realmodel
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: realmodel-only-not-a-real-secret-000000
+  LLM_PROVIDER: mock
+  LLM_OPENAI_ENABLED: "true"
+  LLM_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai
+  LLM_MODEL: gemini-3.5-flash-lite
+  LLM_ALLOWED_MODELS: gemini-3.5-flash-lite
+  HTTP_TOOL_ENABLED: "false"
+  SEED_DEMO: "false"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: realmodel
+      POSTGRES_PASSWORD: realmodel-only
+      POSTGRES_DB: agentforge_realmodel
+    volumes:
+      - realmodel_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U realmodel -d agentforge_realmodel"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+  api:
+    <<: *backend
+    environment:
+      <<: *settings
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "127.0.0.1:18012:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # Only the worker calls the model, so only the worker gets the key.
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.workers.runner"]
+    environment:
+      <<: *settings
+      RUN_MIGRATIONS: "false"
+      LLM_API_KEY: ${LLM_API_KEY:?Set LLM_API_KEY in .env}
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  realmodel_pgdata:

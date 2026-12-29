@@ -19,7 +19,7 @@ from app.services.orchestrator import (
     pop_task,
     promote_due_tasks,
     publish_task,
-    reconcile_queued_tasks,
+    reconcile_if_due,
     recover_expired_leases,
     schedule_retry,
 )
@@ -201,7 +201,7 @@ def main() -> None:
                 next_demo_check = time.monotonic() + DEMO_CHECK_SECONDS
                 _reset_demo()
             recover_expired_leases()
-            reconcile_queued_tasks()
+            reconcile_if_due()
             promote_due_tasks()
             task_id = pop_task(timeout=2)
             if task_id:

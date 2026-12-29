@@ -32,3 +32,16 @@ def rate_key(scope: str, identity: str, window: int) -> str:
 
 def worker_key(worker_id: str) -> str:
     return f"agentforge:worker:{worker_id}"
+
+# Used both to check a tool call and to tell the model what it may send.
+TEXT_OPERATIONS = (
+    "uppercase",
+    "lowercase",
+    "trim",
+    "truncate",
+    "word_count",
+    "slugify",
+    "extract_keywords",
+    "classify_urgency",
+)
+BRANCH_OPERATORS = ("eq", "neq", "gt", "lt", "gte", "lte", "contains")

@@ -90,7 +90,8 @@ def _append_tool_messages(messages: list[dict[str, Any]], decision: LLMDecision,
             "role": "assistant",
             "content": "",
             "tool_calls": [
-                {
+                decision.raw_tool_call
+                or {
                     "id": call_id,
                     "type": "function",
                     "function": {

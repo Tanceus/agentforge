@@ -1,0 +1,49 @@
+{
+ "date": "2026-12-29",
+ "model": "gemini-3.5-flash-lite",
+ "completed": 0,
+ "completed_with_expected_tools": 0,
+ "tasks": 1,
+ "requests": 2,
+ "requests_before_this_run": 1,
+ "results": [
+  {
+   "task": "Triage and save",
+   "input": "Classify the urgency of 'Urgent: payment failed twice', use branch to choose 'priority' if it is high or 'standard' if not, then store the text and the choice in the collection 'triage'.",
+   "status": "failed",
+   "expected_tools": [
+    "text_transform",
+    "branch",
+    "store_record"
+   ],
+   "tools_used": [
+    "text_transform"
+   ],
+   "used_expected_tools": false,
+   "answer": null,
+   "error": "LLM provider rejected the request (400)",
+   "steps": [
+    {
+     "name": "text_transform",
+     "status": "completed",
+     "input": {
+      "text": "Urgent: payment failed twice",
+      "operation": "classify_urgency"
+     },
+     "output": {
+      "operation": "classify_urgency",
+      "result": "high",
+      "text_preview": "Urgent: payment failed twice"
+     },
+     "error": null
+    }
+   ],
+   "records": [],
+   "requests": 2,
+   "request_statuses": [
+    200,
+    400
+   ]
+  }
+ ]
+}
