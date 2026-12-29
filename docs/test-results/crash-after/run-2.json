@@ -1,0 +1,147 @@
+{
+ "tasks": 200,
+ "workers": 4,
+ "seed": 2,
+ "mock_delay_seconds": 0.25,
+ "accepted": 200,
+ "request_errors": {},
+ "seconds": 81.4,
+ "all_finished_in_time": true,
+ "statuses": {
+  "completed": 200
+ },
+ "records": 100,
+ "tasks_recovered": 11,
+ "kills_confirmed_mid_task": 10,
+ "kills_after_the_task_finished": 1,
+ "redis_restart": {
+  "at_seconds": 27.8,
+  "exit_code": 137,
+  "queue_before": 135,
+  "queue_after": 0,
+  "tasks_waiting_in_postgres": 135
+ },
+ "problems": {},
+ "kills": [
+  {
+   "at_seconds": 9.3,
+   "worker": "worker-1",
+   "task": "6e85234f-7fb0-4aae-8c17-a04c70b8fa4b",
+   "claim": "106c6e5d-5ac6-457b-b282-21681945741b",
+   "attempt": 0,
+   "steps_saved_before_kill": 0,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 0
+  },
+  {
+   "at_seconds": 11.5,
+   "worker": "worker-3",
+   "task": "05e9281f-7ce3-447d-be18-e043d23a148c",
+   "claim": "953acbdf-f45c-43f7-a932-49bdbf45fef6",
+   "attempt": 0,
+   "steps_saved_before_kill": 2,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 0
+  },
+  {
+   "at_seconds": 17.0,
+   "worker": "worker-3",
+   "task": "ea92e94b-84ca-448c-bccc-123920b9b6d9",
+   "claim": "c17a0b05-47a0-4c0c-814d-bd15ba9b7940",
+   "attempt": 0,
+   "steps_saved_before_kill": 0,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 1
+  },
+  {
+   "at_seconds": 19.3,
+   "worker": "worker-2",
+   "task": "a28ee874-3bc8-4386-957c-8b6094b4a355",
+   "claim": "72c8690f-2158-4d94-9e10-a178790d0221",
+   "attempt": 0,
+   "steps_saved_before_kill": 1,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 0
+  },
+  {
+   "at_seconds": 24.6,
+   "worker": "worker-2",
+   "task": "c2f27f00-b6ad-4e85-ada0-eda5d13fc07e",
+   "claim": "da9cf906-d6af-4c5c-a0bb-81da4f2c402a",
+   "attempt": 0,
+   "steps_saved_before_kill": 0,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 1
+  },
+  {
+   "at_seconds": 32.6,
+   "worker": "worker-4",
+   "task": "71bbc196-4725-45eb-a563-5b6b91e40edc",
+   "claim": "fdcaf80a-52ff-4289-8253-f80a15322d20",
+   "attempt": 0,
+   "steps_saved_before_kill": 0,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 1
+  },
+  {
+   "at_seconds": 38.6,
+   "worker": "worker-4",
+   "task": "bf4a52ad-1d49-4283-a3cd-84b80deb5a5a",
+   "claim": "75e46bc8-b97a-4ae8-9db5-e8e34f69b0d3",
+   "attempt": 0,
+   "steps_saved_before_kill": 1,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 0
+  },
+  {
+   "at_seconds": 41.6,
+   "worker": "worker-1",
+   "task": "8cc54e8f-e6e7-4fc5-a2ad-c93705a02be7",
+   "claim": "40bd60c6-4b44-49f8-b4f1-bd94a75a474f",
+   "attempt": 0,
+   "steps_saved_before_kill": 0,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 0
+  },
+  {
+   "at_seconds": 45.4,
+   "worker": "worker-3",
+   "task": "0c350402-a0e4-4f81-861b-8c978f79a485",
+   "claim": "d1ebc3df-ba5c-4cf6-a1cc-c6545f5c54dc",
+   "attempt": 0,
+   "steps_saved_before_kill": 4,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 1
+  },
+  {
+   "at_seconds": 50.5,
+   "worker": "worker-3",
+   "task": "403035c6-8f79-4c17-b53d-0ea62dd1e9e8",
+   "claim": "63f97dfe-46e3-4864-9ee0-dc7c73b16a7d",
+   "attempt": 0,
+   "steps_saved_before_kill": 0,
+   "exit_code": 137,
+   "final_status": "completed",
+   "final_attempt": 1,
+   "records": 0
+  }
+ ]
+}
