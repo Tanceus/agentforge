@@ -2,7 +2,7 @@ import json
 
 import httpx
 
-from app.integrations.llm import OpenAICompatibleLLM
+from app.integrations.llm import TOOL_SCHEMAS, OpenAICompatibleLLM
 from app.integrations.tools import TextTransformArgs, run_branch, run_text_transform
 from app.integrations.tools import BranchArgs
 from app.config import get_settings
@@ -64,3 +64,18 @@ def test_openai_provider_requires_a_key():
         raise AssertionError("expected a configuration error")
     except PermanentError as exc:
         assert "API key" in str(exc)
+
+
+def test_the_model_is_told_every_value_a_tool_accepts():
+    """A real model guessed '>' and 'keyword_limit', because the allowed values were never sent to it."""
+
+    def values(tool: str, name: str) -> list[str]:
+        return TOOL_SCHEMAS[tool]["function"]["parameters"]["properties"][name].get("enum", [])
+
+    operations, operators = values("text_transform", "operation"), values("branch", "op")
+    assert {"extract_keywords", "classify_urgency"} <= set(operations)
+    assert {"eq", "gt"} <= set(operators)
+    for operation in operations:
+        run_text_transform(TextTransformArgs(operation=operation, text="Some text", max_length=5))
+    for operator in operators:
+        run_branch(BranchArgs(left=1, op=operator, right=2, then_value="yes", else_value="no"))

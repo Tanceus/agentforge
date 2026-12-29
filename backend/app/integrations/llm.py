@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 
 from app.config import get_settings
-from app.constants import ALLOWED_TOOLS
+from app.constants import ALLOWED_TOOLS, BRANCH_OPERATORS, TEXT_OPERATIONS
 from app.errors import PermanentError, TransientError
 
 TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -38,7 +38,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "operation": {"type": "string"},
+                    "operation": {"type": "string", "enum": list(TEXT_OPERATIONS)},
                     "text": {"type": "string"},
                     "max_length": {"type": "integer"},
                     "keyword_limit": {"type": "integer"},
@@ -57,7 +57,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "type": "object",
                 "properties": {
                     "left": {},
-                    "op": {"type": "string"},
+                    "op": {"type": "string", "enum": list(BRANCH_OPERATORS)},
                     "right": {},
                     "then_value": {},
                     "else_value": {},

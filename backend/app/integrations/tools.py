@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.constants import BRANCH_OPERATORS, TEXT_OPERATIONS
 from app.errors import PermanentError, TransientError
 from app.models import StoredRecord
 from app.security.ssrf import SSRFError, validate_url
@@ -68,17 +69,7 @@ class TextTransformArgs(BaseModel):
     @field_validator("operation")
     @classmethod
     def known_operation(cls, value: str) -> str:
-        allowed = {
-            "uppercase",
-            "lowercase",
-            "trim",
-            "truncate",
-            "word_count",
-            "slugify",
-            "extract_keywords",
-            "classify_urgency",
-        }
-        if value not in allowed:
+        if value not in TEXT_OPERATIONS:
             raise ValueError(f"Unsupported text operation: {value}")
         return value
 
@@ -117,7 +108,7 @@ class BranchArgs(BaseModel):
     @field_validator("op")
     @classmethod
     def known_op(cls, value: str) -> str:
-        if value not in {"eq", "neq", "gt", "lt", "gte", "lte", "contains"}:
+        if value not in BRANCH_OPERATORS:
             raise ValueError("Unsupported branch operator")
         return value
 
