@@ -1,14 +1,19 @@
 # Raw test results
 
-Every file here was written by `scripts/load_test.py`, `scripts/crash_test.py` or `scripts/task_checker.py`. None was edited by hand.
+The result files here were written by the scripts `load_test.py`, `crash_test.py`, `task_checker.py` and `real_model_test.py`. None was edited by hand.
 
 | Folder | What it holds |
 | --- | --- |
 | `load-before`, `crash-before` | The app as it was on `main`, before any fix from these tests |
 | `load-after`, `crash-after` | The same tests after the fixes |
 | `checker` | Faults planted on purpose, to prove that the checker reports them |
+| `real-model` | Tasks run on Gemini: one before any fix, ten after the signature fix, and ten after the tool values fix |
 
 Each `machine.json` describes the computer and the commit. `raw_wait_ms` and `raw_total_ms` hold one number for each task, in the order the tasks were created.
+
+The real model runs used 43 requests: 2, 18 and 22 in these files, plus one small request to check the key.
+
+The "after" load and crash runs used the code with both queue fixes. The two fixes for real models came later. They do not affect the mock model.
 
 ## Discarded runs
 
