@@ -1,0 +1,80 @@
+{
+ "date": "2026-12-29",
+ "cases": [
+  {
+   "case": "healthy run",
+   "expected": [],
+   "reported": {},
+   "passed": true
+  },
+  {
+   "case": "lost: accepted, but no row exists",
+   "expected": [
+    "lost"
+   ],
+   "reported": {
+    "lost": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "lost task removed",
+   "expected": [],
+   "reported": {},
+   "passed": true
+  },
+  {
+   "case": "lost: accepted, but never finished",
+   "expected": [
+    "not_finished"
+   ],
+   "reported": {
+    "not_finished": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "unfinished task removed",
+   "expected": [],
+   "reported": {},
+   "passed": true
+  },
+  {
+   "case": "double completion",
+   "expected": [
+    "changed_after_final_state",
+    "completed_twice"
+   ],
+   "reported": {
+    "completed_twice": 1,
+    "changed_after_final_state": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "double completion removed",
+   "expected": [],
+   "reported": {},
+   "passed": true
+  },
+  {
+   "case": "duplicate record",
+   "expected": [
+    "duplicate_records",
+    "wrong_record_count"
+   ],
+   "reported": {
+    "duplicate_records": 1,
+    "wrong_record_count": 1
+   },
+   "passed": true
+  },
+  {
+   "case": "duplicate record removed",
+   "expected": [],
+   "reported": {},
+   "passed": true
+  }
+ ],
+ "passed": true
+}
