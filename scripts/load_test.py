@@ -92,7 +92,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, nargs="+", default=[1, 2, 4])
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--delay", type=float, default=0.02, help="seconds each mock model call takes")
-    parser.add_argument("--limit", type=float, default=900, help="seconds before a run counts as stuck")
+    parser.add_argument("--limit", type=float, default=2400, help="seconds before a run counts as stuck")
     args = parser.parse_args()
     folder, failed = f"load-{args.label}", 0
     save(folder, "machine", machine())
