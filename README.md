@@ -4,6 +4,8 @@
 
 AgentForge runs AI agent tasks in the background and keeps a record of every step.
 
+![AgentForge dashboard with agent and task counts, task status, system checks, recent tasks, and activity](docs/screenshots/dashboard.png)
+
 ## Problem
 
 An agent task can take a while, and it can fail partway: the model times out, a tool call fails, or the worker crashes. Running it inside a web request loses the work and leaves no record of what happened. Letting a model choose tools also needs limits on what it can reach.
@@ -18,11 +20,54 @@ AgentForge stores each task in PostgreSQL before it runs, passes it to a worker 
 
 It is not a hosted product, and it has no production users.
 
-## Screenshot
+## Screenshots
 
-![AgentForge dashboard showing agent and task counts, task status, system checks, and recent activity](docs/dashboard.png)
+These are real screens from a local stack with the mock model and a made-up user.
 
-The dashboard of the local Compose stack, signed in as the seeded demo user.
+| | |
+| --- | --- |
+| ![A running task with its first steps recorded](docs/screenshots/live-task.png)<br>A task while it runs | ![A completed task with its result and steps](docs/screenshots/completed-task.png)<br>The same task, completed |
+| ![A task on attempt 1 whose steps start again after two steps](docs/screenshots/retry-after-crash.png)<br>Its worker was killed after step 2, so the task started again at step 3 | ![Two failed tasks marked as dead letters](docs/screenshots/dead-letters.png)<br>Tasks with no attempts left (failures simulated) |
+| ![The form for an agent with its prompt, tools, retries, and model](docs/screenshots/agent-setup.png)<br>Agent setup | ![Recent tasks beside the activity log](docs/screenshots/activity-log.png)<br>Activity log, including the recovery after the crash |
+
+## Load and crash results
+
+Measured on 29 December 2026 with PostgreSQL and Redis in Docker, on one laptop: AMD Ryzen 9 5900HX (8 cores), 15.4 GB RAM, Windows 11, Docker 29.10 with 7.5 GB. The model was the mock with a 0.02 second delay, so these numbers show the cost of AgentForge itself, not of a real model. "Before" is the code before the fixes below.
+
+**Load:** 1,000 tasks, sent as fast as the API accepted them (32 to 150 seconds), three runs for each row. Each cell shows the median run, then the lowest and highest.
+
+| Workers | Version | Tasks per second | Wait, median | Wait, p95 | Most queue entries |
+| --- | --- | --- | --- | --- | --- |
+| 1 | before | 1.00 (0.93–1.25) | 529.6 (356.5–598.3) s | 869.9 (690.1–961.0) s | 15,393 (10,962–17,041) |
+| 1 | after | 3.77 (3.69–4.37) | 109.8 (95.9–112.1) s | 205.5 (182.7–209.1) s | 839 (837–861) |
+| 2 | before | 1.93 (1.20–1.96) | 234.9 (231.8–420.9) s | 416.8 (398.4–671.4) s | 6,665 (6,397–10,746) |
+| 2 | after | 8.19 (6.83–8.26) | 44.2 (42.8–49.1) s | 80.1 (80.1–83.9) s | 702 (651–714) |
+| 4 | before | 3.23 (2.45–7.12) | 83.6 (53.2–154.8) s | 192.5 (74.6–253.8) s | 2,749 (1,444–3,944) |
+| 4 | after | 12.03 (11.74–12.63) | 11.9 (11.4–13.7) s | 20.2 (19.8–20.4) s | 279 (277–297) |
+
+With the fix, throughput was about four times higher at every worker count. All 18,000 tasks completed, with no failed requests. [All measurements](docs/test-results) include total time and database load.
+
+**Crashes:** 200 tasks and 4 workers. Each run killed a random worker in the middle of a task 10 times with `SIGKILL`, and killed Redis once, which emptied the queue.
+
+| Version | Runs | Tasks completed | Confirmed kills | Lost, completed twice, or duplicate records |
+| --- | --- | --- | --- | --- |
+| before | 3 | 600 of 600 | 30 | 0 |
+| after | 3 | 600 of 600 | 30 | 0 |
+
+A script checks these rules in PostgreSQL after every run. To test the script itself, a lost task, a double completion, a duplicate record, and an uncounted attempt were planted on purpose. It [caught all of them](docs/test-results/checker/self-test.json).
+
+**Real model:** 10 varied tasks on `gemini-3.5-flash-lite`, through Google's OpenAI-compatible API. The first full run completed 7 of 10. After the last fix below, 10 of 10 completed with the expected tools. All tests together used 43 requests.
+
+### What the tests found
+
+| Problem | Effect | Fix |
+| --- | --- | --- |
+| Every worker loaded every waiting task on each loop, and queued it again | The queue reached 17,041 entries for 1,000 tasks, and all workers slowed down | Workers share one check every 5 seconds, which skips tasks already in the queue |
+| A leftover queue entry could restart a crashed task without counting an attempt | A task that keeps crashing its worker could have run more often than its limit | Only lease recovery can restart a running task |
+| The client dropped the signature that Gemini adds to a tool call | Tasks failed with error 400 after their first tool | The call goes back to the model unchanged |
+| The model was not told which values `text_transform` and `branch` accept | 3 of 10 real tasks failed on guessed values | The allowed values are now part of the tool description |
+
+The second problem was noticed while checking a crash result, and a unit test shows it. It did not happen in the crash runs above. Each fix has a test that failed before it.
 
 ## Architecture
 
@@ -125,12 +170,14 @@ Repeating that key returns the same task and sets `Idempotency-Replayed: true`.
 backend/             FastAPI app, worker, Alembic migration, Pytest suite
 frontend/            React dashboard
 monitoring/          Prometheus scrape config and Grafana provisioning
-scripts/             Checks for a running development or production stack
-docs/                README screenshot
+scripts/             Checks for a running stack, plus the load, crash, and real model tests
+docs/                Screenshots and raw test results
 .github/workflows/   CI
 deploy/              Caddy configuration for production
 docker-compose.yml
 docker-compose.prod.yml
+docker-compose.loadtest.yml    Separate stack for the load and crash tests
+docker-compose.realmodel.yml   Separate stack for the real model test
 .env.example
 .env.production.example
 RUNBOOK.md           Operations and troubleshooting
@@ -297,15 +344,20 @@ python scripts/verify_http.py
 
 Set `AGENTFORGE_BASE_URL` if the API is not on `http://localhost:8002`.
 
+The load and crash tests run on their own stack, with separate data. [RUNBOOK.md](RUNBOOK.md#load-and-crash-tests) has the commands. `scripts/real_model_test.py` needs `LLM_API_KEY` in `.env` and can cost money.
+
 ### Latest results
 
-Run on 24 December 2026 on Windows with Python 3.13 and Node.js 22:
+Run on 29 December 2026 on Windows with Python 3.13 and Node.js 22:
 
-- Backend: 166 passed, split into four parallel pytest runs
+- Backend: 179 passed, split into four parallel pytest runs
 - Frontend: 25 passed, and the production build completed
+- `npm audit --omit=dev` reported no vulnerabilities
+
+Run on 24 December 2026, before the fixes above:
+
 - `python scripts/verify_http.py` exited 0 against the Compose stack with PostgreSQL, Redis, and nginx. It checks a full task run, an idempotent replay, the event stream, user isolation, and a blocked metadata address
 - `python scripts/verify_prod.py --restart --reset` passed all 29 checks against the production stack, started from empty volumes at `agentforge.localhost`
-- `npm audit --omit=dev` reported no vulnerabilities
 
 CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build, and the Docker image builds. It also starts the production stack without a real domain and runs `scripts/verify_prod.py`.
 
@@ -333,10 +385,11 @@ CI runs the backend tests on Python 3.12 and 3.13, the frontend tests and build,
 - **DNS timing gap:** a public hostname could change its address between the SSRF check and the request.
 - **Development setup:** `docker-compose.yml` is for local use only. It uses public default passwords, has no TLS, and runs Redis without a password. Postgres (5434) and Redis (6381) are published on localhost only, but the other ports are open to your network.
 - **Direct API access:** the development Compose file trusts `X-Forwarded-For`, so a client that reaches port 8002 without nginx can fake its address. Do not expose that port to untrusted clients.
-- **Model support:** the OpenAI-compatible client is tested only with a fake HTTP transport, never a live provider.
+- **Model support:** only one live model has been tried, `gemini-3.5-flash-lite`, with 10 short tasks. If a model sends wrong tool arguments, the task fails and the model gets no chance to correct them.
 - **Test coverage:** backend tests use SQLite and fakeredis. Frontend tests use a mocked API. In CI, only `verify_prod.py` covers the full stack.
 - **Public demo:** demo visitors see and can change each other's data until the next reset. There are no automatic backups.
-- **Performance:** no load tests have been run, and the worker has been tested only as a single process.
+- **Performance:** the load tests used one laptop, which was also running other programs, and at most 4 workers. They measured a burst of short mock tasks, not steady traffic or a real model. A worker runs one task at a time.
+- **Crash tests:** they kill workers and Redis, but not PostgreSQL or the API. Signed-in requests fail while Redis is down.
 - **Live updates:** each event stream closes after about 120 seconds. The dashboard reconnects until the task finishes.
 - **Development dependencies:** five `npm audit` findings remain, two of them critical. They need major upgrades of Vitest and jsdom and are not part of the production build.
 
