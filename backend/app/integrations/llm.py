@@ -1,6 +1,7 @@
 """LLM providers. The mock provider is deterministic and makes no network calls."""
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -136,6 +137,8 @@ class MockLLM:
     ) -> LLMDecision:
         settings = get_settings()
         if settings.environment != "production":
+            if settings.mock_llm_delay_seconds:
+                time.sleep(settings.mock_llm_delay_seconds)
             failures = raw_input.get("simulate_transient_failures") or 0
             try:
                 failures = int(failures)

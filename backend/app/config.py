@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     llm_openai_enabled: bool = False
     llm_allowed_models: str = "gpt-4o-mini"
     llm_max_tokens: int = Field(default=1000, ge=1)
+    # For load and crash tests only: makes each mock model call take this long.
+    mock_llm_delay_seconds: float = Field(default=0, ge=0, le=60)
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
     rate_limit_per_minute: int = 120
     task_rate_limit_per_minute: int = 30
@@ -91,6 +93,8 @@ def validate_runtime_settings(settings: Settings) -> None:
     if settings.llm_openai_enabled and settings.llm_model not in settings.llm_allowed_model_set:
         raise RuntimeError("LLM_MODEL must be listed in LLM_ALLOWED_MODELS")
     if settings.environment == "production":
+        if settings.mock_llm_delay_seconds:
+            raise RuntimeError("MOCK_LLM_DELAY_SECONDS is for tests and must not be set in production")
         if settings.jwt_secret in WEAK_SECRETS or len(settings.jwt_secret) < 32:
             raise RuntimeError("JWT_SECRET must be a unique value of at least 32 characters in production")
         if (make_url(settings.database_url).password or "") in {"", "agentforge"}:

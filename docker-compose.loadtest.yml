@@ -1,0 +1,99 @@
+# Only for scripts/load_test.py and scripts/crash_test.py. They delete everything in this stack.
+# It has its own project name, volumes, ports and database, so it cannot touch the other stacks.
+name: agentforge-loadtest
+
+x-backend: &backend
+  image: agentforge-loadtest-backend
+  build:
+    context: ./backend
+
+x-settings: &settings
+  ENVIRONMENT: test
+  LOG_LEVEL: ${LOG_LEVEL:-WARNING}
+  DATABASE_URL: postgresql+psycopg://loadtest:loadtest-only@postgres:5432/agentforge_loadtest
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: loadtest-only-not-a-real-secret-0000000
+  LLM_PROVIDER: mock
+  LLM_OPENAI_ENABLED: "false"
+  MOCK_LLM_DELAY_SECONDS: ${MOCK_LLM_DELAY_SECONDS:-0}
+  HTTP_TOOL_ENABLED: "false"
+  SEED_DEMO: "false"
+  # The tests send far more than one person would. 0 turns a daily cap off.
+  RATE_LIMIT_PER_MINUTE: "1000000"
+  TASK_RATE_LIMIT_PER_MINUTE: "1000000"
+  LOGIN_RATE_LIMIT_PER_MINUTE: "1000"
+  DAILY_TASKS_PER_USER: "0"
+  DAILY_TASKS_TOTAL: "0"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+    environment:
+      POSTGRES_USER: loadtest
+      POSTGRES_PASSWORD: loadtest-only
+      POSTGRES_DB: agentforge_loadtest
+    volumes:
+      - loadtest_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loadtest -d agentforge_loadtest"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+    ports:
+      - "127.0.0.1:15434:5432"
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - loadtest_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+    ports:
+      - "127.0.0.1:16381:6379"
+
+  api:
+    <<: *backend
+    environment:
+      <<: *settings
+      RUN_MIGRATIONS: "true"
+    ports:
+      - "127.0.0.1:18002:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready')"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.workers.runner"]
+    environment:
+      <<: *settings
+      RUN_MIGRATIONS: "false"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Only needed for screenshots: docker compose -f docker-compose.loadtest.yml --profile ui up -d
+  frontend:
+    profiles: ["ui"]
+    build:
+      context: ./frontend
+    ports:
+      - "127.0.0.1:18080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  loadtest_pgdata:
+  loadtest_redis:
