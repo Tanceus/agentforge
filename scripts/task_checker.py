@@ -39,6 +39,11 @@ def check(db: psycopg.Connection, accepted: list[str], recording: set[str]) -> d
             "SELECT id FROM tasks t WHERE status = 'completed' AND NOT EXISTS "
             "(SELECT 1 FROM loadtest_audit a WHERE a.task_id = t.id AND a.new_status = 'completed')"
         ),
+        # Every start after the first must have used an attempt, or a crashing task could run for ever.
+        "uncounted_attempt": ids(
+            "SELECT t.id FROM tasks t JOIN loadtest_audit a ON a.task_id = t.id AND a.new_status = 'running' "
+            "GROUP BY t.id HAVING count(*) > t.attempt + 1"
+        ),
         # Compares the content, not the key that the app uses to prevent duplicates.
         "duplicate_records": ids(
             "SELECT task_id FROM stored_records GROUP BY task_id, collection, data::jsonb HAVING count(*) > 1"
@@ -94,6 +99,11 @@ def self_test() -> dict:
     expect("double completion", {"completed_twice", "changed_after_final_state"})
     db.execute("DELETE FROM loadtest_audit WHERE id > %s", [before])
     expect("double completion removed", set())
+
+    db.execute("INSERT INTO loadtest_audit (task_id, old_status, new_status) VALUES (%s, 'running', 'running')", [victim])
+    expect("a second start that used no attempt", {"uncounted_attempt"})
+    db.execute("DELETE FROM loadtest_audit WHERE id > %s", [before])
+    expect("second start removed", set())
 
     db.execute(
         "INSERT INTO stored_records (id, owner_id, agent_id, task_id, call_key, collection, data, created_at) "
