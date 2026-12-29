@@ -434,14 +434,8 @@ def claim_task(db: Session, task_id: str) -> tuple[Task, str] | None:
     lease = now + timedelta(seconds=timeout)
     result = db.execute(
         update(Task)
-        .where(Task.id == task_id)
-        .where(
-            or_(
-                Task.status.in_(["pending", "queued"]),
-                Task.status == "running",
-            )
-        )
-        .where(or_(Task.status != "running", Task.lease_expires_at.is_(None), Task.lease_expires_at < now))
+        # Never a running task, even with an expired lease: only recovery counts the lost attempt.
+        .where(Task.id == task_id, Task.status.in_(["pending", "queued"]))
         .values(
             status="running",
             worker_id=token,
