@@ -91,6 +91,8 @@ class LLMDecision:
     tool_name: str | None = None
     arguments: dict[str, Any] | None = None
     tool_call_id: str | None = None
+    # The call exactly as the model sent it. Gemini refuses the next request without its signature.
+    raw_tool_call: dict[str, Any] | None = None
 
     @property
     def is_final(self) -> bool:
@@ -294,7 +296,13 @@ class OpenAICompatibleLLM:
                 raise PermanentError("LLM returned invalid tool arguments") from exc
             if not isinstance(arguments, dict):
                 raise PermanentError("Tool arguments must be an object")
-            return LLMDecision(tool_name=name, arguments=arguments, tool_call_id=str(call.get("id") or "call_1"))
+            call_id = str(call.get("id") or "call_1")
+            return LLMDecision(
+                tool_name=name,
+                arguments=arguments,
+                tool_call_id=call_id,
+                raw_tool_call={**call, "id": call_id},
+            )
         content = message.get("content") or ""
         if not isinstance(content, str):
             content = json.dumps(content)
